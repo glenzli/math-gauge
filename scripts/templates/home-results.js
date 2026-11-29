@@ -1,9 +1,11 @@
 (() => {
  const {d,state,modes,el,f,node,result,headline,compareScores,compareModelOrder,rankedScores,short,table,href,download,start}=MG;
  const harnessName=m=>m.harness_display_name||m.harness.name;
- const categoryHarness=d.benchmark_version!=='1.3.0';
+ const categoryHarness=(d.ui_base_edition||d.benchmark_version)!=='1.3.0';
+ const categories=[...d.policy.groups,...(d.display_only_categories||[])];
  const research=window.MGResearchPreview?.categoryComponents?.(d);
- const visibleModels=(scope='overall')=>(scope==='initiative'?[...d.models,...(d.pending_models||[])]:d.models)
+ const visibleModels=(scope='overall')=>(scope==='initiative'?[...d.models,...(d.pending_models||[])]:
+  scope==='open_problems'?[...d.models,...(d.local_open_models||[])]:d.models)
   .filter(m=>m.presentation_eligibility?.ranked!==false);
  const deliveryLabel=m=>{const s=result(m).submission_summary||m.answer_delivery;if(s?.active_final!=null)return s.active_final+'／'+s.forced_content+'／'+s.planned;return s?.delivered==null?'—':s.delivered+'／'+s.planned;};
  const renderedViews=new Map();
@@ -45,7 +47,7 @@
      bar.dataset.score=value.value??'';bar.style.left=value.left+'%';bar.style.width=value.width+'%';
      spoken.push(scoreReadout(readout,value,value.text,value.interval));
     });
-    const model=d.models.find(m=>m.id===mid);group.setAttribute('aria-label',model.label+' · '+['MC','RMC','SMC'].map((name,i)=>name+' '+spoken[i]).join('，'));
+    const model=[...d.models,...(d.local_open_models||[])].find(m=>m.id===mid);group.setAttribute('aria-label',model.label+' · '+['MC','RMC','SMC'].map((name,i)=>name+' '+spoken[i]).join('，'));
    });
   });
  }
@@ -57,7 +59,7 @@
  function syncSorts(){
   const q=new URLSearchParams(location.search);
   const requested=q.get('category');
-  category=d.policy.groups.some(group=>group.id===requested)?requested:d.policy.groups[0].id;
+  category=categories.some(group=>group.id===requested)?requested:categories[0].id;
   Object.keys(sortDefaults).forEach(key=>{const value=q.get('sort-'+key);chartSort[key]=sortChoices[key].includes(value)?value:sortDefaults[key];document.querySelectorAll('[data-chart-sort="'+key+'"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sortValue===chartSort[key])))});
  }
  function orderedModels(value,ascending=false,key='overall'){
@@ -78,8 +80,9 @@
   orderChart('rate-groups',orderedModels(m=>m.content_rates?.metrics[metric][field]??null,false,'rates'));
  }
  let category=new URLSearchParams(location.search).get('category');
- if(!d.policy.groups.some(g=>g.id===category))category=d.policy.groups[0].id;
+ if(!categories.some(g=>g.id===category))category=categories[0].id;
  function modelLink(m,score=state.score){
+  if(m.local_component_only)return node('span',m.label,'model-name');
   const a=node('a',m.label,'model-name');a.href=href('models/'+m.id+'/index.html');
   const u=new URL(a.href);u.searchParams.set('score',score);a.href=u.href;
   return a;
@@ -153,12 +156,12 @@
  }
  function selectCategory(id,updateUrl=true){
   category=id;
-  d.policy.groups.forEach(g=>{const selected=g.id===id,b=el('category-tab-'+g.id);b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;el('category-panel-'+g.id).hidden=!selected});
+  categories.forEach(g=>{const selected=g.id===id,b=el('category-tab-'+g.id);b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;el('category-panel-'+g.id).hidden=!selected});
   if(updateUrl){const u=new URL(location.href);u.searchParams.set('category',id);u.hash='category-leaderboards';history.replaceState(null,'',u);window.dispatchEvent(new CustomEvent('mg:updated',{detail:{rendered:false}}))}
  }
- d.policy.groups.forEach((g,i)=>{
+ categories.forEach((g,i)=>{
   const b=el('category-tab-'+g.id);b.onclick=()=>selectCategory(g.id);
-  b.onkeydown=e=>{let index;if(e.key==='ArrowRight')index=(i+1)%d.policy.groups.length;else if(e.key==='ArrowLeft')index=(i+d.policy.groups.length-1)%d.policy.groups.length;else if(e.key==='Home')index=0;else if(e.key==='End')index=d.policy.groups.length-1;else return;e.preventDefault();const id=d.policy.groups[index].id;selectCategory(id);el('category-tab-'+id).focus()};
+  b.onkeydown=e=>{let index;if(e.key==='ArrowRight')index=(i+1)%categories.length;else if(e.key==='ArrowLeft')index=(i+categories.length-1)%categories.length;else if(e.key==='Home')index=0;else if(e.key==='End')index=categories.length-1;else return;e.preventDefault();const id=categories[index].id;selectCategory(id);el('category-tab-'+id).focus()};
  });
  document.querySelectorAll('[data-chart-sort]').forEach(button=>{
   button.onclick=()=>{

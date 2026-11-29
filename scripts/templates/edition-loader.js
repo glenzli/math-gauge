@@ -8,7 +8,7 @@
  const keys=(value,expected)=>object(value)&&Object.keys(value).length===expected.length&&expected.every(key=>own(value,key));
  const html=document.documentElement;
  const loaderAddress=document.currentScript?.src?new URL(document.currentScript.src,location.href).href:null;
- let config=null,selected=null,siteRoot=null,pageAddress=null,lastChromeLanguage=null;
+ let config=null,selected=null,renderEdition=null,siteRoot=null,pageAddress=null,lastChromeLanguage=null;
  const language=()=>new URL(location.href).searchParams.get('lang')==='en'?'en':'zh';
  const fail=(code)=>{const error=new Error(code);error.code=code;return error};
  const require=(condition,code)=>{if(!condition)throw fail(code)};
@@ -113,7 +113,7 @@
   const lang=language(),entry=config.versions[selected];
   document.querySelectorAll('[data-edition-version]').forEach(node=>node.textContent=selected);
   document.querySelectorAll('[data-edition-status]').forEach(node=>node.textContent=entry?entry.status[lang]:'');
-  document.querySelectorAll('[data-assessment-only]').forEach(node=>node.hidden=node.getAttribute('data-assessment-only')!==selected);
+  document.querySelectorAll('[data-assessment-only]').forEach(node=>node.hidden=node.getAttribute('data-assessment-only')!==(renderEdition||selected));
   if(lastChromeLanguage===lang)return;
   lastChromeLanguage=lang;
   const versions=[config.latest,...Object.keys(config.versions).filter(version=>version!==config.latest)];
@@ -163,6 +163,9 @@
   }finally{closed=true;window.MGEditionData=()=>false}
  }
  function install(envelope){
+  const base=envelope.data.ui_base_edition;
+  require(base===undefined||typeof base==='string'&&own(config.versions,base),'payload-identity');
+  renderEdition=base||selected;
   const primary=jsonNode('data'),supplemental=[];
   for(const [id,value]of Object.entries(envelope.supplemental)){
    require(/^[a-z][a-z0-9-]*-data$/.test(id),'invalid-supplemental');

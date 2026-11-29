@@ -247,6 +247,22 @@ def _runtime_contract(runtime):
     identity(runtime)
 
 
+def _plan_context(data, runtime):
+    """Explicit local-tool permissions for a preparation-only controller.
+
+    This opt-in cannot be executed by attaching a runtime. A later authorized
+    trial must freeze a new profile and plan with its actual runtime evidence.
+    Historical profiles have no such field and retain their original context.
+    """
+    track = data.get('preparation_execution_track')
+    if track is None:
+        return execution_context(runtime)
+    _require(data.get('schema') == 'math-gauge.benchmark-profile/v5'
+             and runtime is None and track == 'math-gauge.local-tools-no-search/v1',
+             'Preparation-only local-tool profiles cannot bind a candidate runtime')
+    return execution_context({'execution_track': track})
+
+
 def independent_attempts(data, case_ids):
     """Read a frozen arrangement; historical profiles retain all three attempts."""
     ids = list(case_ids)
@@ -661,7 +677,7 @@ def build_plan(profile, suite, targets=None, *, runtime=None):
         "runtime": copy.deepcopy(runtime), "runtime_frozen": runtime is not None,
         "runtime_sha256": identity(runtime),
         "model_label": runtime.get("model_label") if runtime is not None else None,
-        "context_policy": execution_context(runtime),
+        "context_policy": _plan_context(profile.data, runtime),
         "case_index": cases, "slots": slots,
         "reliability": {k: v for k, v in packet.items() if k != "schedule"},
         "source_files_sha256": tag_identity,
@@ -786,7 +802,7 @@ def validate_plan(plan):
         "Frozen plan denominators changed")
     validate_context_policy(plan.get("context_policy"))
     _require(plan.get("candidate_calls") == 0
-             and plan.get("context_policy") == execution_context(runtime),
+             and plan.get("context_policy") == _plan_context(data, runtime),
              "A frozen plan cannot contain execution results or changed context policy")
     from .eligibility import validate_execution_requirements
     validate_execution_requirements(plan)

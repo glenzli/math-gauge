@@ -10,7 +10,7 @@ window.MG = (() => {
  const el=id=>document.getElementById(id), f=v=>v==null?'—':Number(v).toFixed(2);
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
  const result=(m,c=state.condition,mode=state.score)=>mode==='partial'?(c==='single_attempt'?m.combined:m.retry.combined):m[mode][c];
- const headline=r=>r.metrics.earned.confirmed??r.metrics.earned.exact;
+ const headline=r=>r.display_exact_only?r.metrics.earned.exact:(r.metrics.earned.confirmed??r.metrics.earned.exact);
  const displayOrders=new Map([...(d.models||[]),...(d.profile_models||[]),...(d.pending_models||[]),...(d.partial_models||[])]
   .filter(model=>Number.isInteger(model.display_order)).map(model=>[model.id,model.display_order]));
  function compareModelOrder(a,b){
@@ -23,7 +23,9 @@ window.MG = (() => {
   const value=headline(result(model,state.condition,mode));
   return value==null?null:Math.round(Number(value.toFixed(2))*100);
  }
- const completeScores=model=>model.ranking_complete!==false&&presentationScoreOrder.every(mode=>publishedScore(model,mode)!=null);
+ const completeScores=(model,primary=state.score)=>Array.isArray(model.ranking_complete_modes)?
+  model.ranking_complete_modes.includes(primary)&&publishedScore(model,primary)!=null:
+  model.ranking_complete!==false&&presentationScoreOrder.every(mode=>publishedScore(model,mode)!=null);
  function comparePublishedScores(a,b,primary){
   const order=[primary,...presentationScoreOrder.filter(mode=>mode!==primary)];
   for(const mode of order){
@@ -36,18 +38,18 @@ window.MG = (() => {
   return 0;
  }
  function compareScores(a,b,primary=state.score){
-  return comparePublishedScores(a,b,primary)||Number(completeScores(b))-Number(completeScores(a))||compareModelOrder(a,b);
+  return comparePublishedScores(a,b,primary)||Number(completeScores(b,primary))-Number(completeScores(a,primary))||compareModelOrder(a,b);
  }
  function rankedScores(models,primary=state.score){
   let previous=null,place=0;
   return [...models].sort((a,b)=>compareScores(a,b,primary)).map((model,index)=>{
-   const key=completeScores(model)?presentationScoreOrder.map(mode=>publishedScore(model,mode)).join('/'):null;
+   const key=completeScores(model,primary)?presentationScoreOrder.map(mode=>publishedScore(model,mode)).join('/'):null;
    if(key===null||key!==previous)place=index+1;
    previous=key;
    return {model,place:publishedScore(model,primary)==null?null:place};
   });
  }
- const knownValue=v=>v.exact??((v.coverage.adjudicated>0||v.confirmed)?v.confirmed:null);
+ const knownValue=v=>v.display_exact_only?v.exact:v.exact??((v.coverage.adjudicated>0||v.confirmed)?v.confirmed:null);
  const short=m=>m.short_label||(m.id.startsWith('terra')?'Terra':m.id.startsWith('deepseek')?'DeepSeek':m.id.startsWith('gemini')?'Gemini':m.label);
  const conditionLabel=()=> '规则允许的最终成绩';
  function table(id,headers,rows){const t=el(id);t.replaceChildren();const h=t.createTHead().insertRow();headers.forEach(s=>{const c=node('th',s);c.scope='col';h.append(c)});const b=t.createTBody();rows.forEach(v=>{const r=b.insertRow();v.forEach(s=>{const c=r.insertCell();if(s instanceof Node)c.append(s);else c.textContent=s;if(typeof s==='string'&&s.startsWith('-'))c.className='negative'})});return t}

@@ -21,7 +21,7 @@
   const statuses = {
     'not-tested': ['未测', 'Not tested'], 'review-pending': ['待评', 'Review pending'],
     'insufficient-evidence': ['证据不足', 'Insufficient evidence'], 'delivery-failed': ['未正常交付', 'No normal delivery'],
-    unavailable: ['未提供', 'Unavailable']
+    'policy-pending': ['口径待定', 'Scoring policy pending'], unavailable: ['未提供', 'Unavailable']
   };
   const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const keys = (obj, expected) => obj && Object.keys(obj).sort().join('|') === [...expected].sort().join('|');
@@ -381,7 +381,7 @@
   }
   function categoryComponents(data) {
     const board = data.research_preview;
-    if (data.benchmark_version !== '1.3.0' || !board || !valueBoard(board)) return null;
+    if ((data.ui_base_edition || data.benchmark_version) !== '1.3.0' || !board || board.edition !== '1.3.0' || !valueBoard(board)) return null;
     const byModel = new Map(board.rows.map(row => [row.id, row]));
     return {
       id:categoryId, axes:boardAxes(board).map(([id]) => id),
@@ -412,12 +412,13 @@
   }
   function decorate() {
     const mg = typeof MG !== 'undefined' ? MG : root.MG;
-    if (!mg || mg.d.benchmark_version !== '1.3.0' || !mg.d.research_preview) {
+    if (!mg || (mg.d.ui_base_edition || mg.d.benchmark_version) !== '1.3.0' || !mg.d.research_preview) {
       for (const headingId of ['cost-title','timing-title','cost-frontier-title'])
         root.document?.getElementById(`${headingId}-baseline-scope`)?.remove();
       return;
     }
     const board = mg.d.research_preview;
+    const local = mg.d.local_edition_preview, scored = local?.open_problem_weight > 0;
     const projection = {...board};
     delete projection.weight_frame; delete projection.base_edition; delete projection.condition;
     validate(projection);
@@ -447,7 +448,7 @@
     }
     const rows = new Map(board.rows.map(r=>[r.id,r]));
     const strictCredit = strictCreditBoard(board);
-    for (const row of doc.querySelectorAll('#ranking-body tr')) {
+    for (const row of scored ? [] : doc.querySelectorAll('#ranking-body tr')) {
       const link=row.querySelector('.model-name');if(!link)continue;
       const id=new URL(link.href,doc.baseURI).pathname.match(/\/models\/([^/]+)\//)?.[1];
       const value=rows.get(id);if(!value)continue;
@@ -465,7 +466,7 @@
       const labels=en?{strict:'SMC composite',partial:'RMC composite',capability:scoreModeBoard(board)?'MC composite':'MC baseline composite'}:{strict:'SMC综合',partial:'RMC综合',capability:scoreModeBoard(board)?'MC综合':'MC基准综合'};
       if(legend.lastChild?.nodeType===3)legend.lastChild.textContent=labels[legend.dataset.displayMode];
     }
-    for(const cell of doc.querySelectorAll('#ranking thead .delivery-cell'))cell.textContent=en?'Delivery rate / 45':'整体交付率 / 45';
+    for(const cell of scored ? [] : doc.querySelectorAll('#ranking thead .delivery-cell'))cell.textContent=en?'Delivery rate / 45':'整体交付率 / 45';
     const desc=doc.getElementById('leaderboard-desc'); if(desc)desc.textContent=board.adoption?(en?'1.3 settled full-scope comparisons · other confirmed contributions retained':'1.3完整范围的已结算比较 · 其他配置保留已确认贡献'):(en?'1.3 confirmed contribution · ten research points unmeasured':'1.3已确认贡献排序 · 新增10分未测，完整分仍未知');
     const explanation=doc.getElementById('score-explanation');
     if(explanation&&mg.state.score==='strict')explanation.textContent=strictCredit?
@@ -482,7 +483,7 @@
     if (title) title.textContent=en?board.category.en+' leaderboard':board.category.zh+'排行榜';
     const categoryDesc=doc.querySelector('#category-panel-'+categoryId+' .panel-desc');
     if (categoryDesc) {
-      const weight=board.weight_frame[categoryId];
+      const weight=scored?mg.d.policy.groups.find(g=>g.id===categoryId).weight:board.weight_frame[categoryId];
       categoryDesc.textContent=en?`Category / 100 · overall weight ${weight}%`:`类内满分100 · 总榜权重${weight}%`;
     }
     if (valueBoard(board)) {
@@ -494,7 +495,10 @@
       if(display){readout.textContent=display.text;readout.setAttribute('aria-label',display.label)}
     }
     for(const key of ['written','lean','research']) {
-      const label=doc.querySelector('#category-panel-'+key+' .panel-desc');if(label)label.textContent=en?'Source category score /100 · New overall weight 30%':'源分项百分制 · 新总榜权重30%';
+      const label=doc.querySelector('#category-panel-'+key+' .panel-desc');
+      const weight=scored?mg.d.policy.groups.find(g=>g.id===key).weight:30;
+      if(label)label.textContent=scored?(en?`Category / 100 · overall weight ${weight}%`:`类内满分100 · 总榜权重${weight}%`):
+        (en?'Source category score /100 · New overall weight 30%':'源分项百分制 · 新总榜权重30%');
     }
   }
   api.categoryStatus = categoryStatus;

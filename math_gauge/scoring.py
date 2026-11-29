@@ -22,6 +22,213 @@ from .execution_policy import (declared_case_context, declared_case_timeout_seco
                                validate_context_policy)
 
 UNKNOWN = (Fraction(0), Fraction(1), None)
+
+
+def score_local_written_selection(report, policy, replacements, *, independent_item,
+                                 group_weights, published_group_points=None,
+                                 published_ordinary_points=None, replacement_values=None):
+    """Local-only selection overlay; never inherit a removed family's credit.
+
+    ``report`` is an already validated mode-specific base report, including its
+    selected neutral revisions. New tasks are unknown until a separate admission
+    contract exists. The common-item comparison has its own frozen denominator;
+    it is not a rescaled benchmark score. All arithmetic stays in this owner.
+    """
+    validate_assessment_policy(policy)
+    if (not replacements or len(set(replacements.values())) != len(replacements)
+            or set(replacements) & set(replacements.values())):
+        raise ValueError('Local replacements require distinct new identities')
+    tasks = [row for row in report['tasks'] if row['subcategory'] == 'written-argument']
+    child = next(row for row in policy['subcategories'] if row['id'] == 'written-argument')
+    if (len(tasks) != child['families'] or len({r['family_id'] for r in tasks}) != len(tasks)
+            or not set(replacements) <= {row['case_id'] for row in tasks}
+            or set(replacements.values()) & {r['case_id'] for r in report['tasks']}):
+        raise ValueError('Local selection must bind the complete ordinary-proof population')
+
+    def interval(value, scale=1):
+        result = tuple(None if value[k] is None else Fraction(str(value[k])) / scale
+                       for k in ('lower', 'upper', 'exact'))
+        lo, hi, exact = result
+        if not -1 <= lo <= hi <= 1 or exact is not None and not lo <= exact <= hi:
+            raise ValueError('Invalid retained score interval')
+        # Retained reports outward-round bounds independently of their exact
+        # value. A known exact score is a point, not mathematical uncertainty.
+        return result if exact is None else (exact,) * 3
+
+    common = [interval(row['completion']) for row in tasks if row['case_id'] not in replacements]
+    missing, _, _ = claim_penalties.assess(UNKNOWN, None, {'status': 'not_run'},
+                                           mode=report['score_mode'])
+    replacement_values = replacement_values or {}
+    if not set(replacement_values) <= set(replacements.values()):
+        raise ValueError('Review supplied for an unselected replacement')
+    additions = {cid: interval(replacement_values[cid]) if cid in replacement_values else missing
+                 for cid in replacements.values()}
+    values = common + list(additions.values())
+    value = _average(values)
+    result = deepcopy(report)
+    result['tasks'] = [dict(case_id=replacements[row['case_id']],
+        slot_id=replacements[row['case_id']] + ':A1', family_id=replacements[row['case_id']],
+        subcategory='written-argument', strict_pass=None, judgment_source='local-source-bound-review'
+            if replacements[row['case_id']] in replacement_values else 'not-run',
+        completion=dict(zip(('lower', 'upper', 'exact'),
+            [None if v is None else float(v) for v in additions[replacements[row['case_id']]]])))
+        if row['case_id'] in replacements else deepcopy(row) for row in report['tasks']]
+    intervals = {row['id']: interval(report['metrics'][row['id']], 100)
+                 for row in policy['subcategories']}
+    confirmed = {row['id']: Fraction(str(report['metrics'][row['id']].get('confirmed', 0))) / 100
+                 for row in policy['subcategories']}
+    intervals['written-argument'] = value
+    confirmed['written-argument'] = sum((v[2] or Fraction() for v in values), Fraction()) / len(values)
+    metrics, contributions = deepcopy(report['metrics']), deepcopy(report['contributions'])
+    metrics['written-argument'] = _assessment_metric(value, unit='family', planned=len(values),
+        adjudicated=sum(v[2] is not None for v in values))
+    metrics['written-argument']['confirmed'] = float(100 * confirmed['written-argument'])
+    portion = tuple(None if v is None else v * Fraction(child['weight'], 100) for v in value)
+    contributions['written-argument'] = _assessment_metric(portion, unit='points in full benchmark',
+        planned=len(values), adjudicated=sum(v[2] is not None for v in values))
+    contributions['written-argument']['confirmed'] = float(child['weight'] * confirmed['written-argument'])
+    result['metrics'], result['contributions'] = _assessment_rollups(
+        policy, intervals, confirmed, metrics, contributions)
+    keys = ('written', 'lean', 'research', 'independent_open_research')
+    if (set(group_weights) != set(keys) or sum(group_weights.values()) != 100
+            or any(type(w) is not int or w <= 0 for w in group_weights.values())):
+        raise ValueError('Explicit fixed category weights totaling 100 required')
+    groups = [interval(result['metrics'][key], 100) for key in keys[:-1]]
+    known = [Fraction(str(result['metrics'][key].get('confirmed', 0))) / 100 for key in keys[:-1]]
+    if published_group_points is not None:
+        # Later selected source amendments may postdate a frozen per-task report.
+        # Preserve the current published groups and change only this explicitly
+        # bound ordinary-family population. Never regress other categories.
+        original = _average([interval(row['completion']) for row in tasks])
+        if original[2] is None or set(published_group_points) != set(keys[:-1]):
+            raise ValueError('Published-group bridge requires a settled ordinary source population')
+        parent = next(g for g in policy['groups'] if g['id'] == 'written')
+        source_weight = Fraction(child['weight'], parent['weight'])
+        expected_points = original[2] * source_weight * group_weights['written']
+        point = None if published_ordinary_points is None else published_ordinary_points.get('exact')
+        if point is None or abs(Fraction(str(point)) - expected_points) > Fraction(1, 10**8):
+            raise ValueError('Published ordinary credit differs from the bound per-task source')
+        groups = [interval(published_group_points[key], group_weights[key]) for key in keys[:-1]]
+        known = [Fraction(str(published_group_points[key].get('confirmed', 0))) / group_weights[key]
+                 for key in keys[:-1]]
+        groups[0] = tuple(None if current is None or delta is None else
+            current + source_weight * (delta - original[2])
+            for current, delta in zip(groups[0], value))
+        known[0] += source_weight * (confirmed['written-argument'] - original[2])
+    groups.append(interval(independent_item, 100))
+    total = _average(groups, [group_weights[key] for key in keys])
+    total = tuple(None if v is None else max(Fraction(), v) for v in total)
+    known.append(Fraction(str(independent_item.get('confirmed', 0))) / 100)
+    published = _assessment_metric(total, unit='fixed weighted category', planned=4,
+        adjudicated=sum(v[2] is not None for v in groups))
+    published['confirmed'] = _percent(max(Fraction(), _average([(v,) * 3 for v in known],
+        [group_weights[key] for key in keys])[2]))
+    category_metrics, category_contributions = {}, {}
+    for key, value, observed in zip(keys, groups, known):
+        metric = _assessment_metric(value, unit='fixed category', planned=1,
+            adjudicated=int(value[2] is not None))
+        metric['confirmed'] = _percent(observed)
+        category_metrics[key] = metric
+        part = tuple(None if v is None else v * Fraction(group_weights[key], 100) for v in value)
+        metric = _assessment_metric(part, unit='points in full benchmark', planned=1,
+            adjudicated=int(value[2] is not None))
+        metric['confirmed'] = float(observed * group_weights[key])
+        category_contributions[key] = metric
+    # Preserve the subcategory's fixed share within its selected parent.
+    parent = next(g for g in policy['groups'] if g['id'] == 'written')
+    factor = Fraction(group_weights['written'], parent['weight'])
+    ordinary = deepcopy(result['contributions']['written-argument'])
+    for key in ('lower', 'upper', 'exact', 'confirmed'):
+        if ordinary.get(key) is not None:
+            ordinary[key] = float(Fraction(str(ordinary[key])) * factor)
+    return dict(base_report=result, overall=published,
+        category_metrics=category_metrics, category_contributions=category_contributions,
+        ordinary_contribution=ordinary,
+        common_written=_assessment_metric(_average(common), unit='fixed common ordinary family',
+            planned=len(common), adjudicated=sum(v[2] is not None for v in common)),
+        rank_eligible=published['exact'] is not None)
+
+
+def local_open_proof_metric(*, mode, open_states, policy):
+    """One fixed five-task component, without inventing a baseline score."""
+    weights = policy['weights']
+    if (weights != {'written': 27, 'lean': 27, 'research': 27,
+                    'independent_open_research': 9, 'open_problems': 10}
+            or policy['open_problem_count'] != 5 or len(open_states) != 5
+            or policy['mc_policy'] != 'pending' or policy['rmc_policy'] != 'pending'):
+        raise ValueError('The selected strict-only policy must bind all five equal tasks')
+    if mode not in {'strict', 'partial', 'capability'}:
+        raise ValueError('Unknown mathematical score mode')
+    intervals = []
+    for state in open_states:
+        if state in {'unmeasured', 'pending', 'system-fault'}:
+            intervals.append(UNKNOWN)
+        elif state == 'verified-complete-normal-final':
+            intervals.append((Fraction(1),) * 3)
+        elif state in {'verified-incomplete', 'delivery-failure'}:
+            intervals.append((Fraction(0),) * 3)
+        else:
+            raise ValueError('Open-proof state has not been independently adjudicated')
+    opened = _assessment_metric(_average(intervals), unit='equal open proof', planned=5,
+        adjudicated=sum(v[2] is not None for v in intervals))
+    opened['confirmed'] = float(sum((v[2] or Fraction() for v in intervals), Fraction()) * 20)
+    if mode != 'strict':
+        opened = _assessment_metric(UNKNOWN, unit='open proof policy pending', planned=5, adjudicated=0)
+        opened.update(confirmed=0, state='policy-pending')
+    else:
+        opened['state'] = 'reviewed' if opened['exact'] is not None else 'pending'
+    return opened
+
+
+def score_local_open_proof_edition(base, *, mode, open_states, policy, source_contributions=None):
+    """Confirmed 1.4 strict policy; undecided MC/RMC are never settled by proxy."""
+    opened = local_open_proof_metric(mode=mode,open_states=open_states,policy=policy)
+    value = base['overall']
+    old = tuple(None if value[k] is None else Fraction(str(value[k])) / 100
+                for k in ('lower', 'upper', 'exact'))
+    new = tuple(None if opened[k] is None else Fraction(str(opened[k])) / 100
+                for k in ('lower', 'upper', 'exact'))
+    total = _average([old, new], [90, 10]) if mode == 'strict' else UNKNOWN
+    overall = _assessment_metric(total, unit='fixed weighted category', planned=5,
+        adjudicated=sum(v['exact'] is not None for v in base['category_metrics'].values())
+            + int(opened['exact'] is not None))
+    overall['confirmed'] = float(Fraction(str(value['confirmed'])) * Fraction(9, 10)
+        + Fraction(str(opened['confirmed'])) / 10)
+    if mode != 'strict':
+        overall.update(policy_status='open-proof-policy-pending')
+    result = deepcopy(base)
+    result.update(overall=overall, rank_eligible=overall['exact'] is not None)
+    for metric in [*result['category_contributions'].values(), result['ordinary_contribution']]:
+        for key in ('lower', 'upper', 'exact', 'confirmed'):
+            if metric.get(key) is not None:
+                metric[key] = float(Fraction(str(metric[key])) * Fraction(9, 10))
+    result['category_metrics']['open_problems'] = opened
+    contribution = deepcopy(opened)
+    for key in ('lower', 'upper', 'exact', 'confirmed'):
+        if contribution.get(key) is not None:
+            contribution[key] = float(Fraction(str(contribution[key])) / 10)
+    result['category_contributions']['open_problems'] = contribution
+    if source_contributions is not None:
+        leaves = deepcopy(source_contributions)
+        for metric in leaves.values():
+            for key in ('lower', 'upper', 'exact', 'confirmed'):
+                if metric.get(key) is not None:
+                    metric[key] = float(Fraction(str(metric[key])) * Fraction(9, 10))
+        leaves.update(result['category_contributions'])
+        leaves['written-argument'] = deepcopy(result['ordinary_contribution'])
+        result['leaf_contributions'] = leaves
+    return result
+
+
+def local_open_display_policy(source_policy, policy):
+    """Project fixed contribution denominators using the same score owner."""
+    result = deepcopy(source_policy)
+    for group in result['groups']:
+        group['weight'] = policy['weights'][group['id']]
+    result['groups'].append(dict(id='open_problems', title='开放证明', weight=10, children=[]))
+    for child in result['subcategories']:
+        child['weight'] = float(Fraction(str(child['weight'])) * Fraction(9, 10))
+    return result
 PENDING_REASONS = {"review_pending", "problem_defect_pending", "problem_defect",
                    "infrastructure_error", "execution_failure", "material_unresolved"}
 INCOMPLETE_REASONS = {"candidate_incomplete", "mathematical_incomplete",

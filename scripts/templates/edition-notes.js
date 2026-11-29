@@ -2,7 +2,7 @@
 (() => {
  'use strict';
  const {d,state,node,result,f}=MG,main=document.querySelector('main');if(!main)return;
- const isIndependent=d.benchmark_version==='1.3.0'&&!!d.research_preview;
+ const isIndependent=(d.ui_base_edition||d.benchmark_version)==='1.3.0'&&!!d.research_preview;
  const strictCredit=isIndependent&&['math-gauge.research-board-preview/v4','math-gauge.research-board-preview/v5','math-gauge.research-board-preview/v6'].includes(d.research_preview.schema);
  const opportunityInitiative=isIndependent&&!!d.research_initiative;
  const valueRevision=strictCredit||isIndependent&&d.research_preview.schema==='math-gauge.research-board-preview/v3';

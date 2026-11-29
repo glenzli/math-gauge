@@ -215,7 +215,7 @@
  function unknownStructureMetric(axis){const shape=structureAxes[axis];return {exact:null,confirmed:0,lower:0,upper:100,unknown_weight:100,
   coverage:{unit:shape.unit,planned:shape.planned,reviewed:0,weight_planned:shape.weight,weight_reviewed:0}}}
  function structuralProjection(data){
-  if(data.benchmark_version!=='1.3.0'||!Object.hasOwn(data,'profile_structure'))return null;
+  if((data.ui_base_edition||data.benchmark_version)!=='1.3.0'||!Object.hasOwn(data,'profile_structure'))return null;
   const source=data.profile_structure,hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
   const valid=(metric,axis)=>{const shape=structureAxes[axis],coverage=metric?.coverage;return validMetric(metric)&&
    metric.confirmed>=metric.lower&&metric.confirmed<=metric.upper&&finite(metric.unknown_weight)&&
@@ -236,7 +236,7 @@
   return {axes:new Map(source.axes.map(axis=>[axis.id,axis])),models:new Map(source.models.map(row=>[row.id,row]))};
  }
  function opportunityProjection(data){
-  if(data.benchmark_version!=='1.3.0'||!Object.hasOwn(data,'research_initiative'))return null;
+  if((data.ui_base_edition||data.benchmark_version)!=='1.3.0'||!Object.hasOwn(data,'research_initiative'))return null;
   const source=data.research_initiative,hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
   const valid=(metric,planned)=>validMetric(metric)&&metric.coverage.unit==='research_opportunity'&&metric.coverage.planned===planned&&
    metric.confirmed>=metric.lower&&metric.confirmed<=metric.upper&&
@@ -261,8 +261,8 @@
    [{axis:axis.id,index,lower:metric.lower,upper:metric.upper,from:at(index,metric.lower),to:at(index,metric.upper)}]:[]});
   return {vertices,segments,intervals,complete:vertices.every(Boolean)};
  }
- const hasRevisionStage=data=>['1.2.0','1.3.0'].includes(data?.benchmark_version);
- const fixedRevisionStage=data=>data?.benchmark_version==='1.3.0';
+ const hasRevisionStage=data=>['1.2.0','1.3.0'].includes((data?.ui_base_edition||data?.benchmark_version));
+ const fixedRevisionStage=data=>(data?.ui_base_edition||data?.benchmark_version)==='1.3.0';
  function stageFor(data,search=''){
   if(fixedRevisionStage(data))return 'revision';
   const requested=new URLSearchParams(search).get('profile-stage');
@@ -306,7 +306,7 @@
  function prepare(data,compare,stage=fixedRevisionStage(data)?'revision':'first'){
   const modern=hasRevisionStage(data),revised=stage==='revision',corrected=!revised&&modern&&data.mathematical_profile_baseline,
    profile=revised?data?.mathematical_profile_revision:corrected||data?.mathematical_profile;
-  if(!(modern||data?.benchmark_version==='1.1.0')||revised&&!modern||
+  if(!(modern||(data?.ui_base_edition||data?.benchmark_version)==='1.1.0')||revised&&!modern||
    profile?.schema!==(revised?'math-gauge.mathematical-profile-revision/v1':corrected?'math-gauge.mathematical-profile-baseline/v1':'math-gauge.mathematical-profile/v1')||
    profile.version!==(revised||corrected?'0.1.0':'0.4.0')||profile.benchmark_version!==(revised||corrected?'1.2.0':'1.1.0')||
    profile.reviewer_kind!=='ai'||profile.human_review!=='pending'||!Array.isArray(profile.axes)||profile.axes.length!==7||
@@ -346,7 +346,7 @@
    axes=[axes[0],formalization.axis,...axes.slice(1)];
    models=models.map(model=>({...model,profile_metrics:{...model.profile_metrics,formalization:supplied.get(model.id)}}));
   }
-  if(data.benchmark_version==='1.3.0'&&axes.length===9){
+  if((data.ui_base_edition||data.benchmark_version)==='1.3.0'&&axes.length===9){
    const companion=data.independent_research_abilities;
    const strict=strictTasteCompanion(companion);
    const strictCredit=strictCreditTasteCompanion(companion);
@@ -382,6 +382,16 @@
    models=models.map(model=>({...model,profile_metrics:{...model.profile_metrics,
     ...Object.fromEntries(Object.keys(structureAxes).map(axis=>[axis,structure.models.get(model.id)?.[stage]?.[axis]||unknownStructureMetric(axis)]))}}));
   }
+  if(data.completion_axis==='official-overall-SMC'){
+   axes=axes.map(axis=>axis.id==='completion'?{...axis,description:{
+    zh:'直接取本版正式SMC，保留未定区间。',en:'Current official SMC, with unresolved bounds retained.'}}:axis);
+   models=models.map(model=>{
+    const earned=model.strict?.nonlogical_retry_3?.metrics?.earned,coverage=earned?.coverage;
+    const completion=displayMetric(earned,{unit:'fixed_weighted_category',
+     planned:coverage?.planned??data.policy.groups.length,reviewed:coverage?.adjudicated??0});
+    return {...model,profile_metrics:{...model.profile_metrics,completion}};
+   });
+  }
   return models.length?{profile,axes,models,stage}:null;
  }
  function mount(win){
@@ -411,7 +421,12 @@
    tasteCompanion?.schema==='math-gauge.independent-research-abilities/v3'?blendedTasteMessages:tasteMessages;
   const opportunityBased=current&&!!data.research_initiative;
   const structureBased=current&&!!data.profile_structure;
-  const t=key=>(exploring&&project.messages[key]||structureBased&&structureMessages[key]||opportunityBased&&opportunityMessages[key]||axes.some(axis=>axis.id===tasteAxis.id)&&tasteCopy[key]||axes.some(axis=>axis.id==='formalization')&&formalizationMessages[key]||axes.some(axis=>axis.id==='open_research')&&researchMessages[key]||copy[key])[lang==='en'?1:0],format=value=>exploring?String(value):value.toLocaleString(lang==='en'?'en-US':'zh-CN',{minimumFractionDigits:1,maximumFractionDigits:1});
+  const officialCopy=data.completion_axis==='official-overall-SMC'?{
+   scope:['严格完成度直接取本版正式SMC，使用本版固定类别权重。其他轴沿用1.3来源评审。',
+    'Strict completion uses the current official SMC with fixed edition weights. The other axes retain their 1.3 evidence.'],
+   coverage:['严格完成度按本版计分类别显示覆盖。其他轴保留原评审分母。','Strict completion reports current category coverage. Other axes retain their source denominators.']
+  }:null;
+  const t=key=>(exploring&&project.messages[key]||officialCopy?.[key]||structureBased&&structureMessages[key]||opportunityBased&&opportunityMessages[key]||axes.some(axis=>axis.id===tasteAxis.id)&&tasteCopy[key]||axes.some(axis=>axis.id==='formalization')&&formalizationMessages[key]||axes.some(axis=>axis.id==='open_research')&&researchMessages[key]||copy[key])[lang==='en'?1:0],format=value=>exploring?String(value):value.toLocaleString(lang==='en'?'en-US':'zh-CN',{minimumFractionDigits:1,maximumFractionDigits:1});
   const metrics=model=>exploring?project.metrics[model.id]:model.profile_metrics;
   const viewText=pair=>pair[lang==='en'?1:0];
   const views=current?buildViews():null;

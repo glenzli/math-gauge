@@ -29,7 +29,7 @@
  };
  function prepare(data){
   const value=data?.exploration_orientation;
-  if(data?.benchmark_version!=='1.3.0'||value?.schema!=='math-gauge.exploration-orientation/v1'||value.edition!=='1.3.0'||value.policy_sha256!==POLICY||value.axis_order?.join('|')!==AXES.join('|')||value.scale?.join('|')!=='0|4'||value.source_index?.path!=='results/exploration-orientation/v0.1.0/index.json'||!/^[a-f0-9]{64}$/.test(value.source_index?.sha256||''))return null;
+  if((data?.ui_base_edition||data?.benchmark_version)!=='1.3.0'||value?.schema!=='math-gauge.exploration-orientation/v1'||value.edition!=='1.3.0'||value.policy_sha256!==POLICY||value.axis_order?.join('|')!==AXES.join('|')||value.scale?.join('|')!=='0|4'||value.source_index?.path!=='results/exploration-orientation/v0.1.0/index.json'||!/^[a-f0-9]{64}$/.test(value.source_index?.sha256||''))return null;
   if(!Array.isArray(data.models)||!Array.isArray(value.models)||value.models.length!==19)return null;
   const current=new Map(data.models.map(model=>[model.id,model]));
   if(current.size!==19||new Set(value.models.map(model=>model.model_id)).size!==19)return null;

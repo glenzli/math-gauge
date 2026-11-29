@@ -6,6 +6,8 @@
   gap:[{id:'RG',key:'rg'},{id:'DG',key:'dg'}],
   rates:[{id:'reliability',key:'reliability'},{id:'attainment',key:'attainment'}],
   initiative:[{id:'groups',key:'groups'},{id:'coverage',key:'coverage'}]};
+ const data=typeof window==='undefined'?null:window.MG?.d;
+ for(const group of [...(data?.policy?.groups||[]),...(data?.display_only_categories||[])])series[group.id]??=scores;
  const ids=key=>series[key].map(s=>s.id);
  function normalizeShown(values,key='overall'){
   const selected=ids(key).filter(id=>values.includes(id));
