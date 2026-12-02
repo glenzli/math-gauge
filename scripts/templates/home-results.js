@@ -7,6 +7,8 @@
  const visibleModels=(scope='overall')=>(scope==='initiative'?[...d.models,...(d.pending_models||[])]:
   scope==='open_problems'?[...d.models,...(d.local_open_models||[])]:d.models)
   .filter(m=>m.presentation_eligibility?.ranked!==false);
+ const scoreChartModels=models=>d.benchmark_version==='1.4.0'?
+  models.filter(model=>model.fully_evaluated===true):models;
  const deliveryLabel=m=>{const s=result(m).submission_summary||m.answer_delivery;if(s?.active_final!=null)return s.active_final+'／'+s.forced_content+'／'+s.planned;return s?.delivered==null?'—':s.delivered+'／'+s.planned;};
  const renderedViews=new Map();
  const displayKey=(key,score=state.score)=>JSON.stringify([key,state.condition,score]);
@@ -139,7 +141,7 @@
    }
    const views=Object.fromEntries(d.score_modes.map(mode=>[mode,Object.fromEntries(g.views[mode].map(r=>[r.model_id,r]))]));
    const items=g.views[score].filter(item=>byId[item.model_id]);
-   orderChart('category-chart-groups-'+g.id,items.map(item=>byId[item.model_id]));
+   orderChart('category-chart-groups-'+g.id,scoreChartModels(items.map(item=>byId[item.model_id])));
    items.forEach(item=>{
     const m=byId[item.model_id],r=t.tBodies[0].insertRow();r.insertCell().textContent=item.rank??'—';r.insertCell().append(modelLink(m,score));
     if(categoryHarness){const harness=r.insertCell();harness.className='category-harness';harness.textContent=harnessName(m);}
@@ -174,7 +176,7 @@
  });
  start(()=>{
   syncSorts();renderView('ranking',ranking);categoryRanking();auxiliaryCharts();
-  orderChart('chart-groups',visibleModels().sort(compareScores));
+  orderChart('chart-groups',scoreChartModels(visibleModels()).sort(compareScores));
   const visibleIds=new Set(visibleModels().map(m=>m.id)),initiativeIds=new Set(visibleModels('initiative').map(m=>m.id));
   const harnessNotes=el('harness-notes');
   if(harnessNotes&&Array.isArray(d.harness_notes))harnessNotes.replaceChildren(...d.harness_notes

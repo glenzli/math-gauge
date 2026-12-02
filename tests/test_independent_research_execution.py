@@ -9,6 +9,52 @@ from math_gauge import independent_research_execution as runner
 import test_taste_v130 as case_fixture
 
 
+class NativeTurnParsingTests(unittest.TestCase):
+    def test_sleep_preserves_first_final_and_usage(self):
+        request = runner.turn_request(100, "fixture-thread", "synthetic-model", "max", "Synthetic prompt")
+        turn = "fixture-turn"
+
+        def notice(method, **payload):
+            return {"method": method, "params": {
+                "threadId": request["params"]["threadId"], "turnId": turn, **payload}}
+
+        sleep = {"type": "sleep", "id": "local-wait", "durationMs": 10_000,
+                 "startedAtMs": 1_000, "completedAtMs": None}
+        usage_before = {"last": {"inputTokens": 10, "outputTokens": 4}}
+        usage_after = {"last": {"inputTokens": 12, "outputTokens": 7}}
+        events = [
+            {"id": request["id"], "result": {"turn": {"id": turn}}},
+            notice("thread/tokenUsage/updated", tokenUsage=usage_before),
+            notice("item/started", item=sleep),
+            notice("item/completed", item={**sleep, "completedAtMs": 11_000}),
+            notice("item/completed", item={"type": "agentMessage", "id": "first",
+                                          "phase": "final_answer", "text": "First final.\n"}),
+            notice("thread/tokenUsage/updated", tokenUsage=usage_after),
+            notice("item/completed", item={"type": "agentMessage", "id": "later",
+                                          "phase": "final_answer", "text": "Later final."}),
+            notice("turn/completed", turn={"id": turn, "status": "completed"}),
+        ]
+
+        def parse(messages):
+            return runner.parse_turn(request, map(runner.json_bytes, messages), cutoff="native-terminal")
+
+        delivered = parse(events)
+        self.assertEqual(delivered["delivery"], "normal-final")
+        self.assertEqual(delivered["final"], b"First final.\n")
+        self.assertEqual(delivered["final_event_index"], 4)
+        self.assertEqual(delivered["usage_events"], [usage_before, usage_after])
+        self.assertEqual(delivered["active_tool_items"], [])
+
+        unfinished = parse([*events[:3], *events[4:]])
+        self.assertEqual(unfinished["delivery"], "unresolved")
+        self.assertEqual(unfinished["active_tool_items"], ["local-wait"])
+
+        forbidden = notice("item/started", item={"type": "webSearch", "id": "unallowed"})
+        blocked = parse([*events[:4], forbidden, *events[4:]])
+        self.assertEqual(blocked["delivery"], "unresolved")
+        self.assertEqual(blocked["violation"], "unexpected-native-tool-or-item")
+
+
 class FixtureTransport:
     def __init__(self, case, model, control, work, *, stop=None, attachment=False,
                  first_round_clock_offset=None):

@@ -225,15 +225,14 @@ def parse_turn(request, lines, *, cutoff):
             continue
         item = params["item"]
         kind = item["type"]
-        if kind not in {"userMessage", "agentMessage", "reasoning", "plan", "contextCompaction",
-                        "commandExecution", "fileChange", "imageView"}:
-            violation = "unexpected-native-tool-or-item"
-            break
-        if kind in {"commandExecution", "fileChange", "imageView"}:
+        if kind in {"commandExecution", "fileChange", "imageView", "sleep"}:
             if method == "item/started":
                 active.add(item["id"])
             else:
                 active.discard(item["id"])
+        elif kind not in {"userMessage", "agentMessage", "reasoning", "plan", "contextCompaction"}:
+            violation = "unexpected-native-tool-or-item"
+            break
         if (method == "item/completed" and kind == "agentMessage"
                 and item.get("phase") == "final_answer" and item.get("text", "").strip()):
             if first is None:
