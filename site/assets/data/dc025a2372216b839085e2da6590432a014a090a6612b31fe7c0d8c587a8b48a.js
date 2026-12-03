@@ -1,0 +1,1 @@
+window.MGEditionData("dc025a2372216b839085e2da6590432a014a090a6612b31fe7c0d8c587a8b48a",{"data":{"benchmark_version":"1.2.0","historical_static_result":"dot-20261125"},"edition":"1.2.0","page":"models/dot-20261125/index.html","schema":"math-gauge.edition-page-data/v1","supplemental":{}});

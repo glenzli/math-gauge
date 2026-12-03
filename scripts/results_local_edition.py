@@ -193,12 +193,18 @@ def build(reg, roots, destination):
         board = next(group for group in data['category_leaderboards'] if group['id'] == 'open_problems')
         markup = ''.join(render_category_board(dict(data,models=[*data['models'],*data.get('local_open_models',[])]),
             board, subcategories=False))
-        shell = shell.replace('</body>',
-            '<template id="local-open-category-template">' + markup + '</template></body>', 1)
+        category_template = '<template id="local-open-category-template">' + markup + '</template>'
+        pattern = r'<template id="local-open-category-template">[\s\S]*?</template>'
+        if re.search(pattern, shell):
+            shell = re.sub(pattern, lambda match: category_template, shell, count=1)
+        else:
+            shell = shell.replace('</body>', category_template + '</body>', 1)
     scripts = []
     templates = public / 'scripts/templates'
     for address in config['scripts']:
         name = Path(address).name.split('.')[0]
+        if name == 'local-edition-preview':
+            continue
         template = templates / (name + '.js')
         scripts.append(_asset(dest, name, template.read_bytes()) if name in CONTROLLERS else address)
         if name == 'research-preview':
@@ -210,9 +216,11 @@ def build(reg, roots, destination):
     payload = 'assets/local/payload.' + digest + '.js'
     _write(dest / payload, b'window.MGEditionData(' + json.dumps(digest).encode() + b','
         + raw.replace(b'</', b'<\\/') + b');\n')
+    historical = sorted(config['versions'], key=lambda version: tuple(map(int, version.split('.'))), reverse=True)
     config.update(latest=view['edition'], versions={view['edition']: dict(key=digest,
         payload=payload, label=dict(zh=view['edition'], en=view['edition']),
-        status=dict(zh='', en='')), **config['versions']})
+        status=dict(zh='', en='')), **{edition: config['versions'][edition] for edition in historical
+            if edition != view['edition']}})
     config_raw = json.dumps(config, ensure_ascii=False).replace('</', '<\\/')
     shell = CONFIG.sub(lambda m: m[1] + config_raw + m[3], shell)
     loader = _asset(dest, 'edition-loader', (templates / 'edition-loader.js').read_bytes())

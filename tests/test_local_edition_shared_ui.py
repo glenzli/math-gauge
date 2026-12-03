@@ -72,6 +72,9 @@ class LocalSharedUiTests(unittest.TestCase):
             self.assertEqual(config['latest'], '1.4.0')
             self.assertEqual(list(config['versions']), ['1.4.0', '1.3.0', '1.2.0', '1.1.0', '1.0.0'])
             for edition, entry in original['versions'].items():
+                if edition == config['latest']:
+                    self.assertNotEqual(entry['key'], config['versions'][edition]['key'])
+                    continue
                 self.assertEqual(entry, config['versions'][edition])
                 self.assertEqual((dest / entry['payload']).read_bytes(), (ROOT / 'site' / entry['payload']).read_bytes())
             import re
@@ -80,7 +83,7 @@ class LocalSharedUiTests(unittest.TestCase):
             self.assertNotIn('<style>body{font:', shell)
             for path in [dest / 'data.json', *dest.glob('versions/1.4.0/downloads/*.json')]:
                 self.assertNotIn(self.marker.encode(), path.read_bytes())
-            self.assertIn('local-edition-preview.', '|'.join(config['scripts']))
+            self.assertEqual(sum('local-edition-preview.' in script for script in config['scripts']), 1)
             self.assertEqual(json.loads((ROOT / 'site/data/editions/1.3.0/index.json').read_bytes())['edition'], '1.3.0')
 
     def test_scored_branch_ranks_known_zero_before_unknown_and_keeps_new_models_component_only(self):
