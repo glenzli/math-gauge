@@ -76,8 +76,9 @@
     !Number.isInteger(row.tasks)||row.tasks<0||row.tasks>value.tasks||
     !Number.isInteger(row.goals)||row.goals<row.tasks||row.goals>value.goals)return null;
    const enough=row.tasks*2>=value.tasks&&row.goals*2>=value.goals;
-   if(enough?(!Number.isInteger(row.estimate)||row.estimate<0||row.estimate>100||row.estimate%10!==0):
-    row.estimate!==null)return null;
+   const scaled=score=>Number.isInteger(score)&&score>=0&&score<=100&&score%10===0;
+   if(enough?!scaled(row.estimate):row.estimate!==null)return null;
+   if(row.observed_estimate!==undefined&&(enough||!row.tasks||!scaled(row.observed_estimate)))return null;
    pairs.set(key,row);
   }
   if(pairs.size!==cohort.size*(cohort.size-1)/2)return null;
@@ -428,8 +429,11 @@
   return [comparison,details];
  }
 
- function estimateLabel(value,t){
-  return value===null?t(['证据少','Limited']):'≈'+value;
+ const routeEstimate=pair=>pair.estimate??pair.observed_estimate??null;
+ const observedOnly=pair=>pair.estimate===null&&pair.observed_estimate!==undefined;
+
+ function estimateLabel(value,t,observed=false){
+  return value===null?t(['无估计','No estimate']):'≈'+value+(observed?'*':'');
  }
 
  const similarityColors=[
@@ -448,8 +452,10 @@
    '共同可对照 '+pair.tasks+'/'+matrix.tasks+' 题 · '+pair.goals+'/'+matrix.goals+' 个目标',
    pair.tasks+'/'+matrix.tasks+' comparable tasks · '+pair.goals+'/'+matrix.goals+' goals'
   ]);
-  const estimate=estimateLabel(pair.estimate,t);
-  const reading=pair.estimate===null?estimate:t(['差异 ','Difference '])+estimate;
+  const value=routeEstimate(pair);
+  const estimate=estimateLabel(value,t);
+  const reading=value===null?estimate:observedOnly(pair)?
+   t(['样本内差异 ','Observed difference '])+estimate:t(['差异 ','Difference '])+estimate;
   const relationship=matrix.research?.pairs.get(pairKey(left.id,right.id));
   const study=relationship?' · '+t(['三轮研究','Three-round study'])+' · '+t(researchRelationships[relationship]):'';
   return left.label+' × '+right.label+' · '+reading+' · '+coverage+study;
@@ -535,7 +541,8 @@
   scale.setAttribute('aria-hidden','true');
   Object.assign(scale.style,{display:'block',width:'108px',height:'10px',borderRadius:'3px',
    border:'1px solid var(--line)',background:'linear-gradient(to right,'+similarityColors.join(',')+')'});
-  legend.append(node('span',t(['差异较大','More different'])),scale,node('span',t(['路线更相似','More similar'])));
+  legend.append(node('span',t(['差异较大','More different'])),scale,node('span',t(['路线更相似','More similar'])),
+   node('span',t(['* 共同样本估计','* Estimate on shared observations'])));
   const summary=node('p',undefined,'mp-coverage-note');
   summary.style.minHeight='1.5em';
   const hint=t(['悬停或点选查看差异估计和覆盖。','Hover or select to see the estimated difference and coverage.']);
@@ -585,13 +592,16 @@
     else{
      const key=left.id+'|'+right.id;
      const pair=matrix.pairs.get(pairKey(left.id,right.id));
-     const detail=evidenceLabel(matrix,left,right,pair,t),button=node('button',undefined,'mp-preset');
+     const value=routeEstimate(pair),observed=observedOnly(pair);
+     const detail=evidenceLabel(matrix,left,right,pair,t);
+     const button=node('button',observed?estimateLabel(value,t,true):undefined,'mp-preset');
      button.type='button';
      button.title=detail;
      button.setAttribute('data-route-cell',key);
      button.setAttribute('aria-label',detail);
      Object.assign(button.style,{display:'block',width:'100%',height:'25px',minHeight:'25px',padding:'0',border:'0',
-      borderRadius:'4px',...similarityTone(pair.estimate)});
+      borderRadius:'4px',fontSize:'9px',...similarityTone(value)});
+     if(observed)button.style.border='1px dashed currentColor';
      buttons.set(key,{button,summary:detail,left:left.id,right:right.id,leftModel:left,rightModel:right});
      button.addEventListener('pointerenter',()=>{hovered=key;showSelection()});
      button.addEventListener('pointerleave',()=>{hovered=null;showSelection()});
@@ -639,8 +649,8 @@
   head.append(heading,label);
 
   const note=node('p',t([
-   '差异从小到大分档，同档按总榜 SMC 排列。点模型查看对照覆盖。',
-   'Groups run from similar to different, with models in SMC order within each group. Select a model to see coverage.'
+   '差异从小到大分档。* 表示按共同样本估计，单列展示。点模型查看题目和目标覆盖。',
+   'Groups run from similar to different. * marks a separate estimate based on the shared observations. Select a model to see task and goal coverage.'
   ]),'mp-coverage-note');
   const list=node('ul');
   Object.assign(list.style,{listStyle:'none',margin:'8px 0 12px',padding:'0'});
@@ -654,10 +664,15 @@
    for(const peer of matrix.models){
     if(peer.id===base.id)continue;
     const pair=matrix.pairs.get(pairKey(base.id,peer.id));
-    if(!byEstimate.has(pair.estimate))byEstimate.set(pair.estimate,[]);
-    byEstimate.get(pair.estimate).push({peer,pair});
+    const value=routeEstimate(pair),observed=observedOnly(pair),key=String(value)+(observed?'*':'');
+    if(!byEstimate.has(key))byEstimate.set(key,{value,observed,peers:[]});
+    byEstimate.get(key).peers.push({peer,pair});
    }
-   const bands=[...byEstimate].sort(([left],[right])=>(left??Infinity)-(right??Infinity));
+   const bands=[...byEstimate.values()].sort((left,right)=>{
+    if(left.value===null)return 1;
+    if(right.value===null)return -1;
+    return Number(left.observed)-Number(right.observed)||left.value-right.value;
+   });
    const content=[];
    function showPeer(){
     for(const [id,candidate] of peerButtons){
@@ -669,9 +684,10 @@
     details.hidden=!selected;
     details.textContent=selected?.detail??'';
    }
-   for(const [value,peers] of bands){
-    const row=node('li'),badge=node('span',estimateLabel(value,t)),group=node('div',undefined,'mp-presets');
+   for(const {value,observed,peers} of bands){
+    const row=node('li'),badge=node('span',estimateLabel(value,t,observed)),group=node('div',undefined,'mp-presets');
     row.setAttribute('data-route-tier',value??'limited');
+    if(observed)row.setAttribute('data-route-observed','');
     Object.assign(row.style,{display:'grid',gridTemplateColumns:'60px minmax(0,1fr)',alignItems:'start',gap:'10px',
      padding:'7px 0',borderTop:'1px solid var(--line,#e1e7f0)'});
     Object.assign(badge.style,{display:'grid',placeItems:'center',minHeight:'28px',borderRadius:'4px',
