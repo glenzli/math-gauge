@@ -415,11 +415,12 @@ class SharedHomepageEditionTests(unittest.TestCase):
         for key in ('data.json','data/editions/1.2.0/index.json'):
             self.assertEqual(result[key],original[key])
         old=json.loads(CONFIG.search(original['index.html'])[2]);new=json.loads(CONFIG.search(result['index.html'])[2])
-        self.assertEqual(list(new['versions']),['1.3.0','1.2.0','1.1.0','1.0.0'])
+        versions=sorted(set(old['versions'])|{'1.3.0'}, key=lambda version: tuple(map(int, version.split('.'))), reverse=True)
+        self.assertEqual(list(new['versions']), versions)
         self.assertEqual(new['latest'],'1.3.0')
         self.assertEqual(new['versions']['1.3.0']['label']['zh'],'1.3.0')
         for version,entry in old['versions'].items():
-            if tuple(map(int, version.split('.'))) < (1, 3, 0):
+            if version != '1.3.0':
                 self.assertEqual(new['versions'][version],entry)
         view=json.loads(result['data/editions/1.3.0/index.json'])['data']
         self.assertEqual(view['research_preview']['weight_frame'],dict(written=30,lean=30,research=30,independent_open_research=10))
