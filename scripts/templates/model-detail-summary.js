@@ -174,17 +174,10 @@
   section.append(body);
  }
 
- function showRoutes(section){
-  const intro=node('p',null,'panel-desc detail-route-intro');
-  const heatmap=node('a',t('查看热图 →','View heatmap →'));
-  const target=new URL(href('../../index.html#mathematical-profile'));
-  target.searchParams.set('profile-project','route-differences');
-  heatmap.href=target.href;
-  intro.append(t('基于共同证明。色阶越深，路线越相近。* 标记共同样本估计。','Based on shared proofs. Darker colours indicate closer routes. * marks estimates on shared observations.'),heatmap);
-  section.append(intro);
+ function routeBands(routes){
   const list=node('dl',null,'detail-route-bands');
   const groups=new Map();
-  for(const peer of detail.routes){
+  for(const peer of routes){
    const level=peer.similarity??peer.observed_similarity??null,observed=peer.observed_similarity!=null;
    const key=String(level)+(observed?'*':'');
    if(!groups.has(key))groups.set(key,{level,observed,peers:[]});
@@ -198,16 +191,31 @@
    const labels=node('dd',null,'detail-route-peers');
    for(const peer of peers){
     const name=node('a',peer.label,'mp-preset detail-peer-link');
-    if(observed){
-     const {tasks,goals,total_tasks,total_goals}=peer.observed_coverage;
-     name.textContent+=t(' · '+tasks+'/'+total_tasks+' 题',' · '+tasks+'/'+total_tasks+' tasks');
-     name.title=t(goals+'/'+total_goals+' 个共同目标',goals+'/'+total_goals+' shared goals');
+    const coverage=peer.coverage??peer.observed_coverage;
+    if(coverage){
+     const {tasks,goals,total_tasks,total_goals}=coverage;
+     if(observed)name.textContent+=t(' · '+tasks+'/'+total_tasks+' 题',' · '+tasks+'/'+total_tasks+' tasks');
+     name.title=t(tasks+'/'+total_tasks+' 题 · '+goals+'/'+total_goals+' 个共同目标',
+      tasks+'/'+total_tasks+' tasks · '+goals+'/'+total_goals+' shared goals');
     }
     name.href=href('../'+peer.id+'/index.html');labels.append(name);
    }
    row.append(badge,labels);list.append(row);
   }
-  section.append(list);
+  return list;
+ }
+
+ function showRoutes(section){
+  const intro=node('p',null,'panel-desc detail-route-intro');
+  const heatmap=node('a',t('查看热图 →','View heatmap →'));
+  const target=new URL(href('../../index.html#mathematical-profile'));
+  target.searchParams.set('profile-project','route-differences');
+  heatmap.href=target.href;
+  intro.append(t('色阶越深，路线越相近。* 标记共同样本估计。','Darker colours indicate closer routes. * marks estimates on shared observations.'),heatmap);
+  section.append(intro,node('h3',t('共同证明','Common proofs')),routeBands(detail.routes));
+  if(detail.supporting_routes?.length){
+   section.append(node('h3',t('辅助研究','Supporting research')),routeBands(detail.supporting_routes));
+  }
  }
 
  function showDelivery(section){

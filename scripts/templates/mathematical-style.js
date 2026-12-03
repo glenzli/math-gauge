@@ -58,11 +58,12 @@
 
  const pairKey=(a,b)=>a<b?a+'|'+b:b+'|'+a;
 
- function prepareMatrix(data){
-  const value=data.local_mathematical_style_route_matrix;
+ function prepareMatrix(data,value,supporting=false){
+  const dimensions=supporting?value?.tasks===2&&value.goals===4:
+   value?.tasks===10&&value.goals===20||value?.tasks===12&&value.goals===24;
   if(value?.schema!=='math-gauge.mathematical-style-route-matrix/v1'||value.edition!=='1.4.0'||
    !Array.isArray(value.models)||!value.models.every(id=>typeof id==='string'&&id)||
-   value.tasks!==10||value.goals!==20||!Array.isArray(value.pairs))return null;
+   !dimensions||!Array.isArray(value.pairs))return null;
   // Leaderboard settlement and route-review coverage can advance independently.
   const cohort=new Set(value.models);
   const settled=data.models.filter(model=>model.ranking_complete===true);
@@ -165,8 +166,11 @@
    rows.set(row.id,row);
   }
   const details=prepareDetails(data,labels);
-  const matrix=prepareMatrix(data);
-  if(matrix)matrix.research=prepareResearchRoutes(data,matrix);
+  const matrix=prepareMatrix(data,data.local_mathematical_style_route_matrix);
+  if(matrix){
+   matrix.research=prepareResearchRoutes(data,matrix);
+   matrix.supporting=prepareMatrix(data,data.local_supporting_research_route_matrix,true);
+  }
   const actions=prepareActionRoles(data,labels);
   const combined=prepareCombinedRoles(data,labels,actions);
   return {reference,referenceId:value.reference_model_id,rows,cohorts:value.cohorts,details,matrix,actions,combined};
@@ -732,26 +736,32 @@
   const panel=node('div');
   panel.id=id;
   panel.hidden=true;
-  const standings={...matrix,models:[...matrix.models].sort((a,b)=>compareScores(a,b,'strict'))};
-  const release=releaseOrder(matrix.models);
-  const state={};
+  const samples={proof:matrix};
+  if(matrix.supporting)samples.supporting=matrix.supporting;
+  const samplesByOrder=Object.fromEntries(Object.entries(samples).map(([name,value])=>[name,{
+   matrix:value,
+   standings:{...value,models:[...value.models].sort((a,b)=>compareScores(a,b,'strict'))},
+   release:releaseOrder(value.models),
+   state:{}
+  }]));
+  let sample='proof';
   let ordering='release';
   let renderedLang;
   return {id,label:title,panel,render(lang){
    if(renderedLang===lang)return;
    const t=pair=>pair[lang==='en'?1:0];
-   const note=node('p',t(matrix.research?[
-    '热图颜色来自共同证明。点选配对查看差异、覆盖和研究路线结论。',
-    'Heatmap colours reflect common proofs. Select a pair for its difference, coverage and research conclusion.'
-   ]:[
-    '对照同一目标的证明机制，各题等权。',
-    'Compares proof mechanisms on matched goals, with tasks weighted equally.'
-   ]),'mp-coverage-note');
-   const coverage=matrix.models.length<matrix.settledCount?[node('p',t([
-    `已结算的 ${matrix.settledCount} 个配置中，${matrix.models.length} 个已纳入路线对照。`,
-    `Route comparisons cover ${matrix.models.length} of ${matrix.settledCount} settled configurations.`
-   ]),'mp-coverage-note')]:[];
    const toolbar=node('div',undefined,'mp-toolbar');
+   const note=node('p',undefined,'mp-coverage-note');
+   if(matrix.supporting){
+    const sampleLabel=node('label',t(['比较样本','Comparison sample']),'mp-rank-axis-label');
+    const selector=node('select');
+    for(const [name,title] of [['proof',['共同证明','Common proofs']],['supporting',['辅助研究','Supporting research']]]){
+     const option=node('option',t(title));option.value=name;selector.append(option);
+    }
+    selector.value=sample;
+    selector.addEventListener('change',()=>{sample=selector.value;renderSample()});
+    sampleLabel.append(selector);toolbar.append(sampleLabel);
+   }
    const label=node('label',t(['热图排列','Heatmap order']),'mp-rank-axis-label');
    label.style.margin='0';
    const picker=node('select');
@@ -766,15 +776,33 @@
    label.append(picker);
    toolbar.append(label);
    const heatmap=node('div');
+   const reference=node('div');
    function renderOrder(){
+    const {matrix,standings,release,state}=samplesByOrder[sample];
     const grouped=ordering==='release';
     const selected=grouped?{...matrix,models:release.models}:standings;
     heatmap.replaceChildren(renderHeatmap(selected,t,node,state,grouped?release.groups:null));
    }
+   function renderSample(){
+    const {matrix,standings,state}=samplesByOrder[sample];
+    note.textContent=t(sample==='supporting'?[
+     `${matrix.tasks} 道辅助研究 · ${matrix.goals} 个目标 · 命题拓展和想法手稿化各一道。`,
+     `${matrix.tasks} supporting research tasks · ${matrix.goals} goals · one extension and one idea-to-manuscript task.`
+    ]:[
+     `${matrix.tasks} 道共同证明 · ${matrix.goals} 个目标。点选配对查看覆盖和三轮研究路线判断。`,
+     `${matrix.tasks} common proofs · ${matrix.goals} goals. Select a pair for coverage and the three-round research comparison.`
+    ]);
+    if(matrix.models.length<matrix.settledCount)note.textContent+=' '+t([
+     `路线对照已覆盖 ${matrix.models.length}/${matrix.settledCount} 个已结算配置。`,
+     `Route comparisons cover ${matrix.models.length}/${matrix.settledCount} settled configurations.`
+    ]);
+    renderOrder();
+    reference.replaceChildren(renderRouteComparison(standings,t,node,state));
+   }
    picker.value=ordering;
    picker.addEventListener('change',()=>{ordering=picker.value;renderOrder()});
-   renderOrder();
-   panel.replaceChildren(note,...coverage,toolbar,heatmap,renderRouteComparison(standings,t,node,state));
+   renderSample();
+   panel.replaceChildren(note,toolbar,heatmap,reference);
    renderedLang=lang;
   }};
  }

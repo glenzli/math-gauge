@@ -52,7 +52,7 @@ A non-Lean base task gets one neutral revision when any of its three scores is c
 
 ## Current results
 
-The 1.4.0 leaderboard lists **20 settled configurations** and ranks by SMC by default. It includes category results, eleven-axis profiles, differences on shared proof tasks and comparisons across the three-round study. Adopted results use AI review with some human spot checks. [Full results](docs/results.md) · [Review process](docs/review-process.md)
+The 1.4.0 leaderboard lists **20 settled configurations** and ranks by SMC by default. It includes category results and eleven-axis profiles. Route comparisons cover 12 common proofs, two supporting research tasks and three rounds of the same independent study. Adopted results use AI review with some human spot checks. [Full results](docs/results.md) · [Review process](docs/review-process.md)
 
 The [exploration orientation](protocol/exploration-orientation.md#exploration-orientation) describes mathematical choices across the three-round study and shares the profile’s model selection controls. The resource views compare dollars and tokens, their allocation to open and directed tasks, and consumption on proofs with the same time limit. [Token use and reference cost](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=en#resource-comparison)
 

@@ -52,7 +52,7 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 ## 当前结果
 
-1.4.0 榜单列出 **20 个已结算配置**，默认按 SMC 排序。分类成绩、十一轴数学画像、共同证明路线差异和三轮研究路线对照都在同一榜单。结果经 AI 审核，部分由人工抽审。 [完整结果](docs/results.md) · [审核方式](docs/review-process.md)
+1.4.0 榜单列出 **20 个已结算配置**，默认按 SMC 排序。榜单汇总分类成绩和十一轴数学画像。路线对照包括 12 道共同证明、2 道辅助研究，以及同一独立研究题的三轮推进。结果经 AI 审核，部分由人工抽审。 [完整结果](docs/results.md) · [审核方式](docs/review-process.md)
 
 数学画像内的[探索取向](protocol/exploration-orientation.md)沿用模型多选和高亮，描述模型在同一三轮研究中的数学选择。成本区可切换美元与 Token，并比较参考费用、开放／定向任务的用量分配及等时限证明的每题消耗。[用量与参考成本](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=zh#resource-comparison)
 
