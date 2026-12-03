@@ -382,7 +382,8 @@
   function categoryComponents(data) {
     const board = data.research_preview;
     if ((data.ui_base_edition || data.benchmark_version) !== '1.3.0' || !board || board.edition !== '1.3.0' || !valueBoard(board)) return null;
-    const byModel = new Map(board.rows.map(row => [row.id, row]));
+    const local = data.benchmark_version === '1.4.0' ? data.local_research_score_rows || [] : [];
+    const byModel = new Map([...board.rows, ...local].map(row => [row.id, row]));
     return {
       id:categoryId, axes:boardAxes(board).map(([id]) => id),
       label:(axis, lang, weighted) => categoryScoreLabel(board, axis, lang, weighted),
@@ -429,7 +430,10 @@
     doc.documentElement.setAttribute('data-independent-research-preview','');
     const en = mg.state.lang === 'en';
     const costScope = en ? 'Costs for retained evaluation runs' : '采用记录的评测成本';
-    const timingScope = en ? 'Shared timed tasks · excludes independent open research' : '共有计时任务 · 不含独立开放研究';
+    const groupedTiming = scored && mg.d.benchmark_version === '1.4.0';
+    const timingScope = groupedTiming
+      ? (en ? 'Shared timed tasks · includes the three independent research rounds as one task' : '共有计时任务 · 独立开放研究三轮合计为一题')
+      : (en ? 'Shared timed tasks · excludes independent open research' : '共有计时任务 · 不含独立开放研究');
     const frontierScope = en ? 'Scores and resource use from retained evaluation records' : '采用评测记录中的成绩、成本与耗时';
     for (const [headingId, text] of [['cost-title', costScope], ['timing-title', timingScope], ['cost-frontier-title', frontierScope]]) {
       const heading = doc.getElementById(headingId);
@@ -460,7 +464,7 @@
     }
     for(const link of doc.querySelectorAll('a[href]')) {
       const u=new URL(link.href,doc.baseURI);
-      if(u.origin===location.origin && /\/models\/|\/method\.html$/.test(u.pathname)){u.searchParams.set('edition','1.2.0');link.href=u.href;link.dataset.fixedEdition='';}
+      if(u.origin===location.origin && (/\/method\.html$/.test(u.pathname) || !doc.querySelector('meta[name="math-gauge-model-details"]') && /\/models\//.test(u.pathname))){u.searchParams.set('edition','1.2.0');link.href=u.href;link.dataset.fixedEdition='';}
     }
     for(const legend of doc.querySelectorAll('#leaderboard .legend-item[data-display-mode]')) {
       const labels=en?{strict:'SMC composite',partial:'RMC composite',capability:scoreModeBoard(board)?'MC composite':'MC baseline composite'}:{strict:'SMC综合',partial:'RMC综合',capability:scoreModeBoard(board)?'MC综合':'MC基准综合'};

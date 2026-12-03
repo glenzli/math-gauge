@@ -3,14 +3,31 @@
  'use strict';
  const {d,state,node,result,f}=MG,main=document.querySelector('main');if(!main)return;
  const isIndependent=(d.ui_base_edition||d.benchmark_version)==='1.3.0'&&!!d.research_preview;
- const strictCredit=isIndependent&&['math-gauge.research-board-preview/v4','math-gauge.research-board-preview/v5','math-gauge.research-board-preview/v6'].includes(d.research_preview.schema);
+ const currentGuide=d.benchmark_version==='1.4.0'&&d.active_score&&d.local_edition_preview?.reclassification;
+ const retainedV7=d.benchmark_version==='1.3.0'&&d.research_preview?.schema==='math-gauge.research-board-preview/v7'
+  &&d.score_construct==='independent-research-item-weights-v0.1.0'&&!!d.research_preview.item_weights;
+ const strictCredit=isIndependent&&(['math-gauge.research-board-preview/v4','math-gauge.research-board-preview/v5','math-gauge.research-board-preview/v6'].includes(d.research_preview.schema)||retainedV7||d.benchmark_version==='1.4.0'&&!!d.local_edition_preview?.reclassification&&['math-gauge.research-board-preview/v7','math-gauge.research-board-preview/v8'].includes(d.research_preview.schema));
  const opportunityInitiative=isIndependent&&!!d.research_initiative;
  const valueRevision=strictCredit||isIndependent&&d.research_preview.schema==='math-gauge.research-board-preview/v3';
  const isRevision=d.benchmark_version==='1.2.0'||isIndependent,english=()=>state.lang==='en';
  const text=(zh,en)=>english()?en:zh;
  const section=(id,title,collapsible=false)=>{
   let panel=document.getElementById(id);
-  if(!panel){panel=node(collapsible?'details':'section',null,'panel '+(collapsible?'subboard revision-disclosure':'edition-notes-panel'));panel.id=id;panel.setAttribute('data-original','');const board=document.getElementById('leaderboard');let anchor=board||main.querySelector('.context-panel')||main.querySelector('section');if(id==='revision-score-change'&&board)anchor=board.nextElementSibling;if(id==='partial-tests')anchor=main.querySelector('.footer');main.insertBefore(panel,anchor)}
+  if(!panel){
+   const board=document.getElementById('leaderboard'),isContinuation=id==='revision-score-change';
+   const insideBoard=isContinuation&&currentGuide&&board;
+   const classes=insideBoard?'category-subcategories revision-disclosure':
+    'panel '+(collapsible?'subboard revision-disclosure':'edition-notes-panel');
+   panel=node(collapsible?'details':'section',null,classes);
+   panel.id=id;panel.setAttribute('data-original','');
+   if(insideBoard)board.insertBefore(panel,board.querySelector(':scope > .run-conditions'));
+   else{
+    let anchor=board||main.querySelector('.context-panel')||main.querySelector('section');
+    if(isContinuation&&board)anchor=board.nextElementSibling;
+    if(id==='partial-tests')anchor=main.querySelector('.footer');
+    main.insertBefore(panel,anchor);
+   }
+  }
   const heading=node(collapsible?'summary':'h2');
   if(collapsible)heading.append(node('strong',title));else heading.textContent=title;
   panel.replaceChildren(heading);return panel;
@@ -57,12 +74,115 @@
   panel.append(details);
   return details;
  }
+ function assessmentGuideV140(shell){
+  const {active_weights:weights,active_counts:active,full_capacity:full}=d.active_score;
+  const {ordinary,open_problems:open}=d.local_edition_preview.counts;
+  const {taste,capacity:researchCapacity}=d.research_preview.item_weights;
+  const common=ordinary.common_families,advanced=ordinary.families-common;
+  const title=text('1.4 评测指南','1.4 assessment guide');
+  Object.assign(shell.dataset,{tasks:String(active.tasks),public:String(active.public),
+   private:String(active.private),families:String(active.families),total:String(full)});
+  const summary=node('summary'),brief=node('span',null,'guide-summary-text');
+  brief.append(node('strong',title),node('span',text(
+   `书面证明 ${weights.written}／Lean ${weights.lean}／辅助研究 ${weights.research}／独立开放研究 ${weights.independent_open_research}／开放证明 ${weights.open_problems} · 满分 ${full}`,
+   `Written proofs ${weights.written} / Lean ${weights.lean} / Supporting research ${weights.research} / Independent open research ${weights.independent_open_research} / Open proofs ${weights.open_problems} · ${full} points`)),
+   node('small',text('展开查看题目构成、计分与作答规则','Expand for task composition, scoring and delivery rules')));
+  summary.append(brief);
+  const guide=node('div',null,'assessment-guide-body'),head=node('div',null,'guide-head');
+  Object.assign(guide.dataset,shell.dataset);
+  shell.replaceChildren(summary,guide);
+  shell.setAttribute('aria-label',title);
+  head.append(node('h3',text('题库范围','Task scope')));
+  guide.append(head,node('p',text(
+    `本期 ${active.tasks} 项任务（公开 ${active.public}／非公开 ${active.private}），${active.families} 个数学家族，${active.deliveries} 次规定交付，其中包括 ${open.tasks} 道开放证明。中性续答另计。`,
+    `${active.tasks} tasks (${active.public} public, ${active.private} nonpublic), ${active.families} mathematical families and ${active.deliveries} prescribed deliveries, including ${open.tasks} open proofs. Neutral continuations are counted separately.`),'guide-scope'));
+  const taxonomy=node('table',null,'guide-table'),header=taxonomy.createTHead().insertRow();
+  [text('题型','Category'),text('任务范围','Tasks'),text('分值','Points'),text('组成与权重','Composition and weights')].forEach(label=>{
+   const cell=node('th',label);cell.scope='col';header.append(cell);
+  });
+  const groups=[
+   [text('书面证明','Written proofs'),text(`${ordinary.families} 个书面论证家族＋4 项论证审阅`,`${ordinary.families} written argument families and 4 argument reviews`),String(weights.written),
+    text(`基础证明 ${common} 个家族（公开 ${ordinary.public}、非公开 ${common-ordinary.public}）＋高难度非公开证明 ${advanced} 个家族。书面论证与论证审阅按 25∶10 分配。`,
+      `${common} foundational proof families (${ordinary.public} public and ${common-ordinary.public} nonpublic) and ${advanced} high-difficulty nonpublic proof families. Written arguments and reviews are weighted 25:10.`)],
+   ['Lean',text('8 项首答＋整章 3 轮自查','8 first answers and 3 chapter self-check rounds'),String(weights.lean),
+    text('4 项语义审计、4 项形式化及固定三轮对齐自查，按 10∶15∶10 分配。','Four semantic audits, four formalizations and three fixed alignment self-checks, weighted 10:15:10.')],
+   [text('辅助研究','Supporting research'),text('15 项首答','15 first answers'),String(weights.research),
+    text('4 项背景核查、5 项想法手稿化、6 项命题拓展，三个子类等权。','Four background checks, five idea-to-manuscript tasks and six theorem extensions. The three subcategories are equally weighted.')],
+   [text('独立开放研究','Independent open research'),text('1 题，连续 3 稿','1 task, 3 consecutive manuscripts'),String(weights.independent_open_research),
+    text(`数学品味与研究能力按 ${taste}∶${researchCapacity} 合成题分。`,`Mathematical taste and research capacity are combined at ${taste}:${researchCapacity}.`)],
+   [text('开放证明','Open proofs'),text(`${open.tasks} 道独立首答`,`${open.tasks} independent first answers`),String(weights.open_problems),
+    text('五题等权，每题 2 分，审阅和交付单列。','Five equal tasks at two points each, with review and delivery reported separately.')]
+  ];
+  const body=taxonomy.createTBody();
+  groups.forEach(([name,tasks,points,composition])=>{
+   const row=body.insertRow(),label=node('th',name);label.scope='row';row.append(label);
+   [[tasks,'guide-category-tasks'],[points,'guide-category-share'],[composition,'guide-category-parts']].forEach(([value,cls])=>{
+    const cell=row.insertCell();cell.className=cls;cell.textContent=value;
+   });
+  });
+  guide.append(taxonomy,node('p',text(
+   '高难度非公开证明的设计思路来自近期 RH、VNP 等证明手稿。考生只接收题面和允许的材料，参考解与评审标准由编审保管。',
+   'High-difficulty nonpublic proofs draw design ideas from recent proof manuscripts, including RH and VNP. Candidates receive the task and permitted materials. References and review criteria remain with the evaluators.'),'guide-scope'));
+  const explain=(heading,content)=>{
+   const block=node('section',null,'guide-section');
+   block.append(node('h3',heading),node('p',content));guide.append(block);return block;
+  };
+  const scores=explain(text('总分怎么算','How totals are calculated'),text(
+   `每种口径先按任务验收并合并同家族的变体。书面证明、Lean、辅助研究、独立开放研究、开放证明的百分制分数依次乘以 ${weights.written}%／${weights.lean}%／${weights.research}%／${weights.independent_open_research}%／${weights.open_problems}% 后相加。总分刻度为 0–${full}。`,
+   `For each score mode, assess the tasks and combine variants within families. Add the written, Lean, supporting research, independent open research and open proof percentages weighted at ${weights.written}% / ${weights.lean}% / ${weights.research}% / ${weights.independent_open_research}% / ${weights.open_problems}%. The overall scale is 0–${full}.`));
+  scores.append(node('p',text(
+   '总榜按已审贡献排序。未测、待核和未决系统问题保留固定分母与区间，无证据的分项留空，已核的零分照实显示。替换题仅采用本题已核答卷。严格完成度直接读取本期 SMC。',
+   'The leaderboard orders confirmed credit. Untested work, pending review and unresolved system issues keep their fixed denominators and intervals. Unmeasured entries stay blank and adjudicated zeros are shown. Replacement slots use verified answers to their own tasks. The completion axis reads the current leaderboard SMC.')));
+  const flow=explain(text('作答、时限与封卷','Answering, deadlines and submission'),text(
+   '每项首答在独立上下文中作答，可用本地工具和预置公共依赖，禁止外部检索与工具联网。按各题限时捕获首次正常交卷。原稿、明确交付的文件与实际运行条件分别留档。',
+   'First answers use independent contexts. Local tools and installed public dependencies are allowed. External retrieval and tool networking are prohibited. The first normal final is captured within the task’s time limit. Original answers, explicitly delivered files and actual run conditions are preserved.'));
+  flow.append(node('p',text(
+   '三道新增高难度证明各限 3 小时，最后 20 分钟在时限内整理交卷。新执行协议发中性时间提醒，超时只强制收卷一次，无额外 10 分钟整理时段，也不重试。实收答卷独立评 MC／RMC，超时 SMC 为 0。开放证明的首答也各限 3 小时，且不重试。',
+   'The three new three-hour proofs each reserve the final 20 minutes within the limit for preparation and submission. The new execution protocol gives neutral time notices and collects the answer once on timeout, with no extra 10-minute preparation window or retry. The collected answer is independently assessed for MC/RMC. A timeout gives SMC of zero. Open proofs also have one three-hour first answer and no retries.')),
+   node('p',text(
+   '整章 Lean 在首答后固定作三轮对齐自查。独立开放研究在同一求解会话内依次交付探索、推进、自审核定稿三稿，每轮先封卷再下发下一轮；无方向反馈或额外续答。',
+   'Whole-chapter Lean uses three fixed alignment self-checks after the first answer. Independent open research delivers exploration, development and a self-audited manuscript in one solving session. Each round is sealed before the next prompt, without directional feedback or an additional continuation.')));
+  flow.append(node('p',text(
+   '背景核查区分原始判断与下游计算；命题拓展分别核验基线判断和新增研究，完成给定基线本身不自动获得拓展分；想法手稿化要求完成指定数学目标、必要依赖与表示之间的桥梁。篇幅、关键词和工具次数不代替成果。',
+   'Background checks separate the initial judgment from downstream computation. Theorem extension reviews the baseline judgment and additional research separately; solving the baseline alone does not earn extension credit. Idea-to-manuscript tasks require the requested mathematical goals, dependencies and representation bridges. Length, keywords and tool counts do not replace results.')));
+  const review=explain(text('评审与三种指标','Review and the three scores'),text(
+   '评审核对原稿的主张、证明、假设和适用范围，接受独立有效的等价路线。三道新增三小时证明如主张完整，须独立复核。AI 评审与人工批准分开记录。',
+   'Reviews check the claims, proofs, assumptions and scope of the original submission. Valid alternative routes are accepted. Claims of complete solutions on the three new three-hour proofs require a separate verification. AI reviews and human approval are recorded separately.'));
+  const definitions=node('dl',null,'guide-metrics');
+  [['MC',text('计算经核验的有效数学成果，包括成立的部分进展。','Credits verified mathematical results, including valid partial progress.')],
+   ['RMC',text('在有效成果上按有据的错误、越界主张及误报扣分。','Credits valid work after supported deductions for errors, scope overreach and false claims.')],
+   ['SMC',text('默认排序指标。书面证明及审阅按整题验收，Lean 自查按完整三轮轨迹验收。独立开放研究保留通过检查对应的净信用。','The default sort. Written proofs and reviews use whole-task acceptance and Lean self-checks use the full three-round trajectory. Independent open research retains the net credit of passed checks.')]].forEach(([name,meaning])=>{
+   const entry=node('div');entry.append(node('dt',name),node('dd',meaning));definitions.append(entry);
+  });
+  review.append(definitions,node('p',text(
+   '开放证明的 MC 采用 0／20／50／80／100 的核验进展档，RMC 扣除有据的数学错误。SMC 须按时正常交卷，并经独立核验完整证明或合法完整反例。未解决仍可有经核实的进展。参考状态逐题记录。',
+   'Open-proof MC uses verified progress levels of 0/20/50/80/100 and RMC applies supported claim deductions. SMC requires timely normal submission and independent verification of a full proof or valid full counterexample. Verified progress can receive credit on unresolved problems. Reference status is recorded per task.')));
+  review.append(node('h4',text('独立开放研究怎样审','How independent open research is reviewed')),
+   node('p',text(
+    '三轮全部参与评审。数学品味既看是否借给定结构得到有价值的数学内容，也看前两稿的研究主线、终稿的核查和取舍；仅保持结构或堆积平凡结论不足以高分，有价值且边界明确的具体模型也可获得正面评价。研究能力按预设范围逐方向核实成果深度、条件、证明和边界，只提到方向或浅尝几步不算充分完成。有效早期成果可作为证据，后轮推翻或收窄必须照实处理，重复成果不重复计分。',
+    'All three rounds are reviewed. Taste considers valuable mathematics obtained from the supplied structure, the first two manuscripts’ research direction, and the final manuscript’s verification and selection. Merely retaining the structure or accumulating trivial results is insufficient. Valuable concrete models with explicit boundaries can earn positive credit. Capacity verifies depth, assumptions, proofs and limits direction by direction within the defined scope; naming a direction or taking a few preliminary steps is insufficient. Valid earlier results remain evidence, later refutations and restrictions are respected, and repetitions are not counted twice.')),
+   node('p',text(
+    '研究主动性另按超出必做题面的可核验成果进入数学画像，不再作为这道题的第三个计分分量。本轮新增证明答卷固定由 Sol 6.1 Max 独立评审；主审判完整时，再由新上下文复核完整性。画像各轴依各自证据判断，不能直接用题分或耗时替代。',
+    'Research initiative enters the mathematical profile through verified work beyond the required task, rather than as a third score component here. New proof answers in this wave are independently reviewed by Sol 6.1 Max; primary judgments of completeness receive a fresh-context completeness check. Profile axes use their own evidence rather than task scores or elapsed time as proxies.')));
+  const continuation=explain(text('中性续答怎样折算','How neutral continuations are blended'),text(
+   '符合续答规则的既有非 Lean 题，若首答任一口径确认未满，可作一次中性续答。它只见原题、自己的首答和通用邀请。三种口径分别先判首答与续答再折算。新增长时限证明、开放证明、Lean 与独立开放研究各依本版规定交付。',
+   'A retained non-Lean task covered by the continuation rule may receive one neutral continuation if its first answer is confirmed short of full credit in any mode. It receives the original task, its own first answer and a generic invitation. Review both answers separately before blending each mode. New long proofs, open proofs, Lean and independent open research use their prescribed deliveries.'));
+  continuation.append(node('p',text('80% × 首答 ＋ 20% × 续答','80% × first answer + 20% × continuation'),'neutral-revision-formula'));
+  const provenance=node('details',null,'guide-details');
+  provenance.append(node('summary',text('历史答卷与实际运行条件','Retained answers and actual run conditions')),
+   node('p',text(
+    '相容的历史答卷沿用其原评、时限和运行证据。早已发出的原生会话按各自既定协议封卷，外部复测保留分段及时间提示记录。新提醒和收卷规则的生效范围按每次实际记录标注。',
+    'Compatible retained answers keep their original reviews, time limits and run evidence. Already-dispatched native sessions keep their own submission protocols. External retests retain their segmented execution and time notices. Each run records which notice and collection rules actually applied.')));
+  guide.append(provenance);
+  return true;
+ }
  function assessmentGuide(){
   const shell=document.querySelector('[data-assessment-guide]');if(!shell)return false;
+  if(currentGuide)return assessmentGuideV140(shell);
   if(isIndependent)Object.assign(shell.dataset,{tasks:'40',public:'25',private:'15',families:'36',total:'100'});
   const expanded=shell.querySelector('.guide-details')?.open,guide=node('div',null,'assessment-guide-body');Object.assign(guide.dataset,shell.dataset);
   const summary=node('summary'),brief=node('span',null,'guide-summary-text');
-  brief.append(node('strong',text('评测指南','Assessment guide')),
+  brief.append(node('strong',retainedV7?text('1.3 评测指南','1.3 assessment guide'):text('评测指南','Assessment guide')),
    node('span',isIndependent?text('40题 · 45次规定交付 · 书面30／Lean30／辅助研究30／独立开放研究10 · 满分100','40 tasks · 45 prescribed deliveries · Written30 / Lean30 / Supporting30 / Independent10 · 100 points'):text(shell.dataset.tasks+'题 · 书面35／Lean35／研究30 · 满分'+shell.dataset.total,shell.dataset.tasks+' tasks · Written35 / Lean35 / Research30 · '+shell.dataset.total+' points')),
    node('small',text('展开查看题型、计算方法、作答流程与三种指标','Expand for task categories, scoring, process and the three measures')));
   summary.append(brief);shell.replaceChildren(summary,guide);shell.setAttribute('aria-label',text('评测指南','Assessment guide'));
@@ -70,7 +190,7 @@
   catalog.href='../cases/README.md';head.append(title,catalog);guide.append(head);
   guide.append(node('p',text(guide.dataset.tasks+'项首答（公开'+guide.dataset.public+'／私有'+guide.dataset.private+'） · '+guide.dataset.families+'个数学家族 · 总分'+guide.dataset.total,
    guide.dataset.tasks+' initial tasks ('+guide.dataset.public+' public / '+guide.dataset.private+' private) · '+guide.dataset.families+' mathematical families · '+guide.dataset.total+' total points'),'guide-scope'));
-  if(isIndependent)guide.append(node('p',text('固定交付共45次：39项原初答＋3轮Lean自查＋新题3轮。中性续答按各模型自己的失分集合选取，保留原1.2规则及单独的交付明细，不混为相同任务集。','45 fixed deliveries: 39 original answers, 3 Lean self-checks and 3 independent-research rounds. Neutral continuations retain each model’s own selected loss set and separate delivery evidence.')));
+  if(isIndependent)guide.append(node('p',text(retainedV7?'固定交付共45次：39项基础首答＋3轮Lean自查＋3轮独立开放研究。中性续答按各模型自己的失分集合选取，按本版下述规则折算，并保留单独交付明细。':'固定交付共45次：39项原初答＋3轮Lean自查＋新题3轮。中性续答按各模型自己的失分集合选取，保留原1.2规则及单独的交付明细，不混为相同任务集。','45 fixed deliveries: 39 original answers, 3 Lean self-checks and 3 independent-research rounds. Neutral continuations retain each model’s own selected loss set and separate delivery evidence.')));
   const names={written:text('书面证明','Written proofs'),lean:'Lean',research:text(isIndependent?'辅助研究':'数学研究',isIndependent?'Supporting research':'Mathematical research'),
    'written-argument':text('书面论证','Written arguments'),'argument-review':text('论证审阅','Argument review'),'lean-audit':text('语义审计','Semantic audit'),'lean-formalization':text('形式化','Formalization'),'lean-selfcheck':text('对齐自查','Alignment self-check'),
    'background-check':text('背景核查','Background check'),'manuscript-completion':text('想法手稿化','Idea-to-manuscript'),'theorem-extension':text('命题拓展','Theorem extension')};
@@ -135,13 +255,25 @@
    revision.append(node('p',text('例：某题MC或RMC首答80、续答100，最终计84。SMC先分别判定两次交付是否整题通过，再按80/20折算；Lean与原三轮自查不变。','Example: a task with first-answer MC or RMC of 80 and continuation credit of 100 yields 84. SMC first judges each delivery separately, then applies the 80/20 blend. Lean and its three self-check rounds are unchanged.')));
    const details=revisionDetails(guide);if(expanded)details.open=true;
   }
-  const method=node('a',isIndependent?text('1.2基底执行与原答规则 →','1.2 baseline execution and source-answer rules →'):text('详细执行与评审规则 →','Detailed execution and review rules →'),'guide-method-link');method.href=MG.href('method.html');guide.append(method);
+  if(!retainedV7){
+   const method=node('a',isIndependent?text('1.2基底执行与原答规则 →','1.2 baseline execution and source-answer rules →'):text('详细执行与评审规则 →','Detailed execution and review rules →'),'guide-method-link');
+   method.href=MG.href('method.html');guide.append(method);
+  }
   if(isIndependent){const current=node('a',text('1.3完整评分与十轴规则 →','Full 1.3 scoring and ten-axis rules →'),'guide-method-link');current.href='https://github.com/glenzli/math-gauge/blob/main/docs/scoring-guide.md';guide.append(current);}
   return true;
  }
  function header(){
   const navigation={ranking:text('排行榜','Rankings'),categories:text('分项成绩','Category scores'),revision:text('续答增量','Continuation gains'),method:text('方法与数据','Method & data'),'method-short':text('方法','Method'),library:text('题库','Task library'),release:text('1.0.0 分发说明','1.0.0 distribution'),guide:text('其他 Harness 运行指南','External harness guide')};
   document.querySelectorAll('[data-header-label]').forEach(label=>label.textContent=navigation[label.dataset.headerLabel]);
+  if(currentGuide||retainedV7){
+   document.querySelectorAll('a[data-nav-method],a[data-context-link]').forEach(link=>{
+    const url=new URL(link.href,document.baseURI);
+    if(url.origin!==location.origin||!url.pathname.endsWith('/method.html')||!['','#review-process','#review-process-en'].includes(url.hash))return;
+    link.href='#assessment-guide';link.removeAttribute('data-context-link');link.dataset.fixedEdition=d.benchmark_version;
+    link.onclick=()=>{const guide=document.getElementById('assessment-guide');if(guide)guide.open=true};
+   });
+  }
+
   const note=document.querySelector('.category-ranking-note');
   if(note){let link=note.querySelector('[data-header-contribution]');if(!link){link=node('a');link.setAttribute('data-header-contribution','');note.append(' ',link)}link.href='#assessment-guide';link.textContent=text('权重与计分方法 →','Weights and scoring →');link.onclick=()=>{const guide=document.getElementById('assessment-guide');if(guide)guide.open=true};}
  }
@@ -163,12 +295,14 @@
     });
    }
    if(d.models?.some(model=>model.neutral_revision_delta)){
-    const delta=section('revision-score-change',isIndependent?text('1.2基底续答增量','Continuation gains · 1.2 baseline'):text('续答增量','Continuation gains'),true),content=node('div',null,'revision-gains-body');
+    const delta=section('revision-score-change',currentGuide?text('中性续答结果','Neutral continuation results'):retainedV7?text('中性续答来源对照','Neutral continuation source comparison'):isIndependent?text('1.2基底续答增量','Continuation gains · 1.2 baseline'):text('续答增量','Continuation gains'),true),content=node('div',null,'revision-gains-body');
     table(content,[text('模型','Model'),text('续答题数','Continued tasks'),text('满分率','Full-score rate'),'ΔSMC','ΔRMC','ΔMC'],[...d.models].sort(compareContinuation).map(model=>{
      const completion=completionFor(model),full=completion?.selected>0&&completion.full_rate?.exact===1&&completion.full_count?.exact===completion.selected;
      return [node('span',model.label),completion?String(completion.selected):'—',node('span',fullRate(completion),full?'revision-full-rate':''),...['strict','partial','capability'].map(mode=>signed(model.neutral_revision_delta?.[mode]))];
     }));
-    content.append(node('p',isIndependent?text('增量保留1.2基底的35／35／30框架，相对1.1首答按20%计入；不是1.3总分增量。满分率须续答自身三项未舍入分数全满，分母含未交卷、不含免测首答。','Gains retain the 1.2 baseline 35/35/30 frame, relative to 1.1 first answers and weighted at 20%; they are not 1.3 overall-score gains. Full-score rate requires all three own unrounded revision scores to be full, includes failed deliveries and excludes exempt first answers.'):text('相对1.1首答、按20%计入总分的增量，可为负。满分率须续答三项未舍入分数全满；分母含未交卷，不含首答免测题。','Gains over 1.1 first answers, weighted at 20%; decreases remain. Full-score rate requires all three unrounded continuation scores to be full, includes failed deliveries, and excludes exempt first answers.')));
+    content.append(node('p',(currentGuide||retainedV7)?text(
+     `此处显示原续答档案中的增量，沿用来源的35／35／30框架。满分率以续答自身三项未舍入分数为准，分母涵盖应跑的续答。${d.benchmark_version.replace(/\.0$/,'')} 总分按本版规则汇总。`,
+     `This shows gains from the source continuation records in their original 35/35/30 frame. Full-score rate uses each continuation’s own unrounded scores and covers all required continuations. The ${d.benchmark_version} total uses this edition’s aggregation.`):isIndependent?text('增量保留1.2基底的35／35／30框架，相对1.1首答按20%计入；不是1.3总分增量。满分率须续答自身三项未舍入分数全满，分母含未交卷、不含免测首答。','Gains retain the 1.2 baseline 35/35/30 frame, relative to 1.1 first answers and weighted at 20%; they are not 1.3 overall-score gains. Full-score rate requires all three own unrounded revision scores to be full, includes failed deliveries and excludes exempt first answers.'):text('相对1.1首答、按20%计入总分的增量，可为负。满分率须续答三项未舍入分数全满；分母含未交卷，不含首答免测题。','Gains over 1.1 first answers, weighted at 20%; decreases remain. Full-score rate requires all three unrounded continuation scores to be full, includes failed deliveries, and excludes exempt first answers.')));
     delta.append(content);
    }
   }

@@ -59,7 +59,15 @@ window.MG = (() => {
   const value=knownValue(v);
   return value==null?'—':f(value)+'/'+weight;
  }
- function href(path){const u=new URL(path,document.baseURI),current=new URLSearchParams(location.search);u.searchParams.set('score',state.score);u.searchParams.set('condition',state.condition);u.searchParams.set('lang',state.lang);if(window.MGEdition)u.searchParams.set('edition',window.MGEdition.selected);[...u.searchParams.keys()].filter(key=>key==='complete'||key.startsWith('complete-')).forEach(key=>u.searchParams.delete(key));const keys=new Set(['show','category','sort-written','sort-lean','sort-research','sort-gap','sort-rates','cost-axis','cost-score','profile-models','profile-stage','profile-project','exploration-models',...current.keys(),...u.searchParams.keys()]);keys.forEach(key=>{if(!/^(show(?:-|$)|category$|sort-|view-|cost-(?:axis|score)$|profile-(?:models|stage|view|axis|project)$|exploration-models$)/.test(key))return;if(current.has(key))u.searchParams.set(key,current.get(key));else u.searchParams.delete(key)});if(u.pathname.endsWith('/method.html'))['review-process','content-rate-method'].forEach(id=>{if(u.hash==='#'+id||u.hash==='#'+id+'-en')u.hash='#'+id+(state.lang==='en'?'-en':'')});return u.href}
+ function localModelReport(url){
+  if(d.benchmark_version!=='1.4.0'||url.origin!==location.origin||document.querySelector('meta[name="math-gauge-model-details"]'))return null;
+  const id=url.pathname.match(/(?:^|\/)models\/([a-z0-9.-]+)\/(?:index\.html)?$/)?.[1];
+  const model=id&&d.models.find(item=>item.id===id&&item.local_score_download);
+  if(!model)return null;
+  const mode=url.searchParams.get('score');
+  return new URL(download(model,'',d.score_modes.includes(mode)?mode:state.score),document.baseURI).href;
+ }
+ function href(path){const u=new URL(path,document.baseURI),current=new URLSearchParams(location.search);const report=localModelReport(u);if(report)return report;u.searchParams.set('score',state.score);u.searchParams.set('condition',state.condition);u.searchParams.set('lang',state.lang);if(window.MGEdition)u.searchParams.set('edition',window.MGEdition.selected);[...u.searchParams.keys()].filter(key=>key==='complete'||key.startsWith('complete-')).forEach(key=>u.searchParams.delete(key));const keys=new Set(['show','category','sort-written','sort-lean','sort-research','sort-gap','sort-rates','cost-axis','cost-score','profile-models','profile-stage','profile-project','exploration-models',...current.keys(),...u.searchParams.keys()]);keys.forEach(key=>{if(!/^(show(?:-|$)|category$|sort-|view-|cost-(?:axis|score)$|profile-(?:models|stage|view|axis|project)$|exploration-models$)/.test(key))return;if(current.has(key))u.searchParams.set(key,current.get(key));else u.searchParams.delete(key)});if(u.pathname.endsWith('/method.html'))['review-process','content-rate-method'].forEach(id=>{if(u.hash==='#'+id||u.hash==='#'+id+'-en')u.hash='#'+id+(state.lang==='en'?'-en':'')});return u.href}
  function refreshModelLinks(){
   document.querySelectorAll('a[href]').forEach(link=>{
    if(link.hasAttribute('data-fixed-edition'))return;
@@ -71,7 +79,7 @@ window.MG = (() => {
    if(link.href!==after.href)link.href=after.href;
   });
  }
- function download(m,prefix=''){return prefix+(d.edition_paths?.download_prefix||'')+'downloads/'+m.id+'-combined'+(state.score==='strict'?'-strict':state.score==='capability'?'-capability':'')+(state.condition==='single_attempt'?'':'-retry')+'.json'}
+ function download(m,prefix='',score=state.score){return prefix+(d.edition_paths?.download_prefix||'')+'downloads/'+m.id+'-combined'+(score==='strict'?'-strict':score==='capability'?'-capability':'')+(state.condition==='single_attempt'?'':'-retry')+'.json'}
  function taskValue(task){return state.score==='strict'&&!task.neutral_revision?(task.strict_pass==null?'未知':task.strict_pass?'通过':'未通过'):(task.completion.exact==null?'未知':f(task.completion.exact*100)+'/100')}
  function start(render){let renderKey;
   const signature=()=>JSON.stringify([state.score,state.condition,

@@ -1,10 +1,12 @@
 # 评价版本与共用界面
 
-首页默认读取最新评价版。页头以 **1.3.0**、**1.2.0**、**1.1.0**、**1.0.0** 等版本号提供切换，并在同一套界面中查看该版的总榜、分类、模型详情、公开题评审和成绩下载。分享链接中的 `edition` 会固定所选版本；不带版本的首页始终打开最新一版。网页默认按SMC排序，分数依次为SMC／RMC／MC；链接中明确选择的其他口径仍保留。
+首页默认读取 **1.4.0**。页头可切换 **1.3.0**、**1.2.0**、**1.1.0**、**1.0.0**，并查看相应版本的总榜、分类、模型详情和成绩下载。分享链接中的 `edition` 固定所选版本。不带版本的首页读取最新版并默认按 SMC 排序。
 
 例如，本地页面的 `index.html?edition=1.0.0&lang=zh` 显示1.0.0成绩。切换版本会保留当前阅读位置，进入模型、题目或方法页时，版本、语言、计分方式和各图表的选择一并保留。
 
 ## 各版本包含什么
+
+1.4.0 按书面证明 30、Lean 25、辅助研究 25、独立开放研究 10、开放证明 10 汇总，公开榜单列出已结算配置。新增十一轴画像、同题证明路线差异、三轮研究路线对照及用量与参考费用图。下载内容为已审核的公开汇总。 [1.4.0 评测口径](scoring-guide.md#140-评测口径)
 
 1.3.0在1.2基底上按书面30／Lean30／辅助研究30／独立开放研究10汇总。新题数学品味与研究能力按2∶1成题；SMC使用严格净成果信用。数学画像为十轴，使用已接纳续答阶段，研究主动性另按28个共同机会评审。 [全部规则](scoring-guide.md) · [已采用结果](results.md)
 
@@ -32,6 +34,8 @@
 浏览器使用由同一数据生成的登记文件，因此本机直接打开文件也可切换版本。若所选数据不完整，页面明确显示加载失败，不拿另一版的数字填充。公开数据只含公开题及匿名合并结果；私有题、原答、逐题评审和具体标准继续留在私库。
 
 ## English
+
+The homepage opens edition 1.4.0. Its leaderboard lists settled configurations and includes eleven-axis profiles, common-proof route comparisons, three-round research comparisons and reference resource use. [Edition 1.4.0 method](scoring-guide.md#edition-140)
 
 Edition 1.3.0 adds one three-manuscript independent-research task to the 1.2 baseline, using 30/30/30/10 category weights and a 2:1 ratio of taste to research capacity within the new task. Its SMC retains strict net credit. The ten-axis profile uses the adopted-revision stage, with initiative independently reviewed over 28 equal opportunities. The homepage, research category and downloads use 1.3 results. Evidence links retain their source edition. [Current rules](scoring-guide.md#english) · [Adopted results](results.md)
 

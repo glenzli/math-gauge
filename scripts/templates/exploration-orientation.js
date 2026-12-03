@@ -31,13 +31,19 @@
   const value=data?.exploration_orientation;
   if((data?.ui_base_edition||data?.benchmark_version)!=='1.3.0'||value?.schema!=='math-gauge.exploration-orientation/v1'||value.edition!=='1.3.0'||value.policy_sha256!==POLICY||value.axis_order?.join('|')!==AXES.join('|')||value.scale?.join('|')!=='0|4'||value.source_index?.path!=='results/exploration-orientation/v0.1.0/index.json'||!/^[a-f0-9]{64}$/.test(value.source_index?.sha256||''))return null;
   if(!Array.isArray(data.models)||!Array.isArray(value.models)||value.models.length!==19)return null;
-  const current=new Map(data.models.map(model=>[model.id,model]));
-  if(current.size!==19||new Set(value.models.map(model=>model.model_id)).size!==19)return null;
+  if(new Set(data.models.map(model=>model.id)).size!==data.models.length)return null;
+  // The inherited orientation source stays bound to its own cohort.
+  // New 1.4 models enter the combined view through their local adjudications.
+  const localEdition=data.benchmark_version==='1.4.0'&&data.ui_base_edition==='1.3.0';
+  const inherited=localEdition?data.models.filter(model=>model.local_score_download!==true):data.models;
+  const current=new Map(inherited.map(model=>[model.id,model]));
+  const sourceIds=new Set(value.models.map(model=>model.model_id));
+  if(sourceIds.size!==19||(!localEdition&&current.size!==19)||[...current.keys()].some(id=>!sourceIds.has(id)))return null;
   const models=[];
   for(const profile of value.models){
-   if(!current.has(profile.model_id)||profile.policy_sha256!==POLICY||profile.is_score!==false||profile.higher_is_better!==null)return null;
+   if(profile.policy_sha256!==POLICY||profile.is_score!==false||profile.higher_is_better!==null)return null;
    for(const axis of AXES){const row=profile.axes?.[axis];if(!row||!(row.grade===null&&Object.hasOwn(states,row.state)||Number.isInteger(row.grade)&&row.grade>=0&&row.grade<=4&&row.state===(row.grade===0?'reviewed_absence':'reviewed')))return null}
-   models.push({...current.get(profile.model_id),profile});
+   if(current.has(profile.model_id))models.push({...current.get(profile.model_id),profile});
   }
   return {component:value,models};
  }
@@ -58,15 +64,80 @@
   const data=win.MG?.d||win.MG?.data||win.MGResults?.data,ready=prepare(data);
   const controller=win.MGMathematicalProfile?.controller,extras=win.document.getElementById('exploration-orientation');
   if(!ready||!controller?.registerProject||!extras)return null;
-  const project=createProject(ready);project.extras=extras;
+  const orientation=createProject(ready);
   const doc=win.document,node=(tag,text,cls)=>{const item=doc.createElement(tag);if(text!==undefined)item.textContent=text;if(cls)item.className=cls;return item};
-  project.renderExtras=({models,lang})=>{
+  const styleView=win.MGMathematicalStyle,style=styleView?.prepare(data);
+  const proof=style&&styleView.createProofStyle(style,data.models),project=proof||orientation;
+  project.extras=extras;
+  if(proof&&!proof.combined)project.research=orientation;
+  const stylePanel=style&&!style.matrix&&!proof?node('div'):null;
+  const expression=proof?node('section',undefined,'mp-values'):null;
+  const compare=win.MG?.compareScores;
+  const proofModels=proof&&compare?[...data.models].sort((a,b)=>compare(a,b,'strict')):data.models;
+  const links={'support-title':['跨题补证','Cross-task corroboration'],'method-link':['方法与边界','Method and limits'],'json-link':['下载数据','Download data']};
+  if(style){
+   if(stylePanel)extras.prepend(stylePanel);
+   orientation.label=styleView.label;
+   orientation.overviewEntry=styleView.overviewEntry;
+   const description=style.matrix||proof?
+    ['三轮独立开放研究中的探索取向 · 每轴 0–4','Exploration in three independent-research rounds · 0–4 per axis']:
+    styleView.description;
+   orientation.messages={...orientation.messages,title:styleView.label,description,
+    chart:['三轮独立开放研究的探索取向，固定0至4刻度','Exploration in three-round independent open research, fixed scale 0–4'],
+    note:orientation.messages.note.map((text,index)=>['独立开放研究三轮轨迹。','Three-round independent open research. '][index]+text)};
+   links['method-link']=['三轮取向方法','Three-round exploration method'];
+   links['json-link']=['下载三轮取向数据','Download three-round exploration data'];
+  }
+  let review,reviewTitle;
+  if(style?.matrix)project.comparison=styleView.createRouteProject(doc,style.matrix,compare);
+  if(style?.matrix||proof){
+   orientation.messages.coverage=[
+    '每格先列三轮探索档位。附注来自另外 27 个共同首答家族中已核对的探索行动。',
+    'Each cell starts with the three-round level. Notes cite counts of observed exploration in 27 other first-answer families.'
+   ];
+   orientation.tableNote=(model,axis,lang)=>{
+    const seen=orientation.reports.get(model.id)?.corroboration?.[axis];
+    if(!seen||seen.screened_families!==27)return '';
+    if(Number.isInteger(seen.support)&&seen.support>0)
+     return lang==='en'?'Also seen in '+seen.support+' other families':'另 '+seen.support+' 个家族亦见';
+    if(Number.isInteger(seen.difference)&&seen.difference>0)
+     return lang==='en'?'Seen in '+seen.difference+' different contexts':'异境见于 '+seen.difference+' 个家族';
+    return '';
+   };
+   if(expression)extras.prepend(expression);
+   review=node('details',undefined,'mp-values');
+   reviewTitle=node('summary');
+   review.append(reviewTitle);
+   const dataLinks=extras.querySelector('.eo-links');
+   if(dataLinks)review.append(dataLinks);
+   extras.querySelector('.eo-support')?.remove();
+   extras.append(review);
+  }
+  let expressionLang;
+  project.renderExtras=({models,lang,source})=>{
+   if(stylePanel)styleView.render(doc,stylePanel,style,{models,lang});
+   if(expression){
+    const showExpression=proof.combined||source==='proofs';
+    expression.hidden=!showExpression;
+    if(showExpression&&expressionLang!==lang){
+     styleView.renderProofExpression(doc,expression,style.actions,proofModels,lang);
+     expressionLang=lang;
+    }
+    review.hidden=!proof.combined&&source!=='research';
+   }
    const english=lang==='en',get=key=>extras.querySelector('[data-eo="'+key+'"]');
-   for(const [key,text]of Object.entries({'support-title':['跨题补证','Cross-task corroboration'],'method-link':['方法与边界','Method and limits'],'json-link':['下载数据','Download data']}))get(key).textContent=text[english?1:0];
+   for(const [key,text]of Object.entries(links)){
+    const link=get(key);
+    if(link)link.textContent=text[english?1:0];
+   }
+   if(reviewTitle){
+    reviewTitle.textContent=english?'Method and data':'方法与数据';
+    return;
+   }
    const table=node('table',undefined,'compact mp-table'),head=node('thead'),row=node('tr');row.append(node('th',english?'Model':'模型'));
-   project.axes.forEach(axis=>row.append(node('th',axis.label[lang])));head.append(row);const body=node('tbody');
+   orientation.axes.forEach(axis=>row.append(node('th',axis.label[lang])));head.append(row);const body=node('tbody');
    for(const model of models){const tr=node('tr');tr.append(node('th',model.label));for(const axis of AXES){
-    const value=project.reports.get(model.id).corroboration[axis],cell=node('td');
+    const value=orientation.reports.get(model.id).corroboration[axis],cell=node('td');
     const lines=value.support===null?[english?'Main axis unknown; corroboration does not fill it':'主轴未知，补证不代填']:
      [(english?'Also observed elsewhere: ':'跨题亦见：')+value.support,(english?'Another context: ':'异境亦见：')+value.difference,(english?'Insufficient: ':'补证不足：')+value.insufficient];
     lines.push((english?'Screened: ':'已筛查：')+value.screened_families+'/27');lines.forEach(text=>cell.append(node('span',text,'eo-corroboration-value')));tr.append(cell);

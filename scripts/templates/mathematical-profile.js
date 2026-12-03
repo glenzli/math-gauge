@@ -51,6 +51,9 @@
   scope:['形式化能力采用Lean整体SMC：审计10分、工程15分、三轮对齐自查10分；每题与整条自查须全部要求达标，两个阶段使用同一初答与原有自查轨迹。开放研究能力看明确开放请求下的研究交付；末位研究主动性观察首答自发行为。','Formalization uses full Lean SMC: audits (10), engineering (15) and the three-round self-check trajectory (10). Every required task/trajectory condition must pass. Both stages use the same initial answers and prescribed trajectory. Open research concerns explicitly requested research; initiative, shown last, describes unsolicited first-answer behavior.'],
   formalization:['Lean子类','Lean subcategories']
  };
+ const openProofAxis={id:'open_proofs',label:{zh:'开放证明',en:'Open proofs'},description:{
+  zh:'五道等权开放证明的分项 RMC。未结题仍可计经核实的进展。未测或待审核保留区间，负分在画像的 0–100 刻度上显示为 0。',
+  en:'RMC across the five equal-weight open proofs. Verified partial progress earns credit. Unmeasured or pending work retains its interval. Negative scores display as 0 on the 0–100 profile scale.'}};
  const tasteAxis={id:'mathematical_taste',label:{zh:'数学品味',en:'Mathematical taste'},description:{
   zh:'独立开放研究三稿的数学品味连续评审分（RMC 展示）。',
   en:'Mathematical taste from the continuous review of three independent open research manuscripts (RMC display).'}};
@@ -279,6 +282,20 @@
   const metric={...record,coverage};
   return validMetric(metric)?metric:{exact:null,lower:0,upper:100,confirmed:0,coverage};
  }
+ function openProofMetric(model){
+  const record=model.retry?.combined?.metrics?.open_problems,source=record?.coverage;
+  const coverage={unit:'open_proof_slot',planned:5,reviewed:0};
+  if(source?.planned!==5||!Number.isInteger(source.adjudicated)||source.adjudicated<0||source.adjudicated>5||
+    (record.exact===null)!==(source.adjudicated<5)||
+    ![record.lower,record.upper,record.confirmed,record.exact??0].every(Number.isFinite))
+   return displayMetric(null,coverage);
+  const metric={
+   exact:record.exact===null?null:Math.max(0,record.exact),
+   lower:Math.max(0,record.lower),upper:Math.max(0,record.upper),confirmed:Math.max(0,record.confirmed),
+   coverage:{...coverage,reviewed:source.adjudicated}
+  };
+  return validMetric(metric)?metric:displayMetric(null,coverage);
+ }
  function blendedTasteMetric(value,strict){
   const families=value?.legacy_metric?.coverage,coverage=value?.independent_coverage;
   const unit=strict?'taste_checkpoint':'manuscript';
@@ -382,15 +399,40 @@
    models=models.map(model=>({...model,profile_metrics:{...model.profile_metrics,
     ...Object.fromEntries(Object.keys(structureAxes).map(axis=>[axis,structure.models.get(model.id)?.[stage]?.[axis]||unknownStructureMetric(axis)]))}}));
   }
+  if(data.benchmark_version==='1.4.0'&&data.local_profile_axes){
+   const overlay=data.local_profile_axes,expected=['proof','fidelity','discernment','depth','closure','initiative'];
+   if(overlay.schema!=='math-gauge.local-profile-axes/v1'||overlay.version!=='0.1.0'||overlay.edition!=='1.4.0'||
+    overlay.candidate_calls!==0||overlay.main_scores_modified!==false||overlay.human_review!=='pending'||
+    !/^[a-f0-9]{64}$/.test(overlay.policy_sha256)||!/^[a-f0-9]{64}$/.test(overlay.review_sha256)||
+    !Array.isArray(overlay.axes)||overlay.axes.length!==6||expected.some(id=>!overlay.axes.some(a=>a.id===id))||
+    !Array.isArray(overlay.models))return null;
+   const local=new Map(overlay.models.map(m=>[m.id,m]));
+   if(local.size!==overlay.models.length||models.some(m=>!local.has(m.id)||
+    expected.some(axis=>!validMetric(local.get(m.id)?.[stage]?.[axis]))))return null;
+   axes=axes.map(axis=>overlay.axes.find(a=>a.id===axis.id)||axis);
+   models=models.map(model=>({...model,profile_metrics:{...model.profile_metrics,
+    ...Object.fromEntries(expected.map(axis=>[axis,local.get(model.id)[stage][axis]]))}}));
+   if(data.active_score?.active_weights?.open_problems>0){
+    axes=axes.flatMap(axis=>axis.id==='open_research'?[axis,openProofAxis]:[axis]);
+    models=models.map(model=>({...model,profile_metrics:{...model.profile_metrics,open_proofs:openProofMetric(model)}}));
+   }
+  }
   if(data.completion_axis==='official-overall-SMC'){
+   const active=data.active_score?.active_capacity;
    axes=axes.map(axis=>axis.id==='completion'?{...axis,description:{
-    zh:'直接取本版正式SMC，保留未定区间。',en:'Current official SMC, with unresolved bounds retained.'}}:axis);
+    zh:active?`直接取本期主榜SMC，最高${active}分，保留未定区间。`:'直接取本版正式SMC，保留未定区间。',
+    en:active?`Current leaderboard SMC, up to ${active} points, with unresolved bounds retained.`:'Current official SMC, with unresolved bounds retained.'}}:axis);
    models=models.map(model=>{
     const earned=model.strict?.nonlogical_retry_3?.metrics?.earned,coverage=earned?.coverage;
-    const completion=displayMetric(earned,{unit:'fixed_weighted_category',
-     planned:coverage?.planned??data.policy.groups.length,reviewed:coverage?.adjudicated??0});
+    const counts={unit:'fixed_weighted_category',planned:coverage?.planned??data.policy.groups.length,reviewed:coverage?.adjudicated??0};
+    const completion=active&&earned?.confirmed===null?{...earned,coverage:counts}:displayMetric(earned,counts);
     return {...model,profile_metrics:{...model.profile_metrics,completion}};
    });
+  }
+  if(data.benchmark_version==='1.4.0'&&data.profile_axis_labels_zh){
+   const labels=data.profile_axis_labels_zh;
+   axes=axes.map(axis=>typeof labels[axis.id]==='string'&&labels[axis.id].trim()?
+    {...axis,label:{...axis.label,zh:labels[axis.id]}}:axis);
   }
   return models.length?{profile,axes,models,stage}:null;
  }
@@ -401,7 +443,8 @@
   const compare=display?.compareScores?((a,b)=>display.compareScores(a,b,'strict')):((a,b)=>a.id.localeCompare(b.id));
   let stage=stageFor(data,new URL(win.location.href).search),prepared=prepare(data,compare,stage);if(!prepared){section.removeAttribute('data-assessment-only');section.hidden=true;return null}section.hidden=false;
   let {models,axes,profile}=prepared;const copy=messages,byId=new Map(models.map(model=>[model.id,model])),svgNS='http://www.w3.org/2000/svg';
-  let overviewAxes=axes,project=null,projectTabs=null,projectButtons=null,exploring=false;
+  let overviewAxes=axes,project=null,styleProfile=null,projectTabs=null,styleSources=null,exploring=false,activeProject='overview';
+  const projectButtons={};let projectEntry=null;
   section.removeAttribute('data-assessment-only');
   if(current){
    const nav=document.querySelector?.('a[data-assessment-only="1.2.0"][href="#mathematical-profile"]');
@@ -421,20 +464,41 @@
    tasteCompanion?.schema==='math-gauge.independent-research-abilities/v3'?blendedTasteMessages:tasteMessages;
   const opportunityBased=current&&!!data.research_initiative;
   const structureBased=current&&!!data.profile_structure;
+  const localProfile=data.benchmark_version==='1.4.0'&&!!data.local_profile_axes;
+  const includesOpenProofAxis=axes.some(axis=>axis.id===openProofAxis.id);
+  const localCopy=localProfile?{
+   ...(includesOpenProofAxis?{
+    meanings:['十一轴含义与范围','What the eleven axes measure'],
+    chart:['十一轴数学画像，固定0至100刻度','Eleven-axis mathematical profile, fixed scale from 0 to 100']
+   }:{}),
+   description:['1.4逐题轴审核 · 替换旧题槽＋五题固定开放块 · 未评保留区间',
+    '1.4 source-bound profile · replaced slots and five fixed open opportunities · unresolved intervals retained'],
+   scope:['论证、忠实、深度、闭合采用90%更新后的原来源＋10%五题开放证明。审辨保留OET品味RMC的20%子层，其余80%内再作90/10。主动性保持28机会；形式化、开放研究能力与数学品味不添加开放证明。严格完成度直接取本版SMC。',
+    'Reasoning, fidelity, depth and closure use90% updated source plus10% five-open-proof evidence. Discernment keeps20% OET taste RMC and applies90/10 within its remaining80%. Initiative retains28 opportunities. Formalization, open capability and taste gain no open-proof weight. Completion reads official SMC.'],
+   coverage:['各轴固定分母分别保留：原能力35家族、深度28家族/69机会权重、主动性28机会；开放块5题等权。表内覆盖数只说明已评槽位，实际权重按各轴层次计算。未测和待审核不是0，不按已测重归一化。',
+    'Fixed denominators:35 baseline families,28 depth families/69 opportunity weight,28 initiative opportunities, and5 equal open proofs. Coverage counts reviewed slots; weights follow each axis layer. Unknowns are not zero or renormalized.'],
+   localReviewed:['已审核','reviewed'],openProofCoverage:['开放证明','Open proofs']
+  }:null;
   const officialCopy=data.completion_axis==='official-overall-SMC'?{
    scope:['严格完成度直接取本版正式SMC，使用本版固定类别权重。其他轴沿用1.3来源评审。',
     'Strict completion uses the current official SMC with fixed edition weights. The other axes retain their 1.3 evidence.'],
    coverage:['严格完成度按本版计分类别显示覆盖。其他轴保留原评审分母。','Strict completion reports current category coverage. Other axes retain their source denominators.']
   }:null;
-  const t=key=>(exploring&&project.messages[key]||officialCopy?.[key]||structureBased&&structureMessages[key]||opportunityBased&&opportunityMessages[key]||axes.some(axis=>axis.id===tasteAxis.id)&&tasteCopy[key]||axes.some(axis=>axis.id==='formalization')&&formalizationMessages[key]||axes.some(axis=>axis.id==='open_research')&&researchMessages[key]||copy[key])[lang==='en'?1:0],format=value=>exploring?String(value):value.toLocaleString(lang==='en'?'en-US':'zh-CN',{minimumFractionDigits:1,maximumFractionDigits:1});
-  const metrics=model=>exploring?project.metrics[model.id]:model.profile_metrics;
+  if(includesOpenProofAxis){
+   localCopy.description=['每轴 0–100 · 开放证明采用五题 RMC','0–100 per axis · Open proofs use five-task RMC'];
+   localCopy.scope=localCopy.scope.map((scope,index)=>scope+(index?
+    ' The Open proofs axis shows the five-task category RMC.':
+    '开放证明轴直接显示五题分项 RMC。'));
+  }
+  const t=key=>(exploring&&styleProfile.messages[key]||localCopy?.[key]||officialCopy?.[key]||structureBased&&structureMessages[key]||opportunityBased&&opportunityMessages[key]||axes.some(axis=>axis.id===tasteAxis.id)&&tasteCopy[key]||axes.some(axis=>axis.id==='formalization')&&formalizationMessages[key]||axes.some(axis=>axis.id==='open_research')&&researchMessages[key]||copy[key])[lang==='en'?1:0],format=value=>exploring?(styleProfile.format?.(value)??String(value)):value.toLocaleString(lang==='en'?'en-US':'zh-CN',{minimumFractionDigits:1,maximumFractionDigits:1});
+  const metrics=model=>exploring?styleProfile.metrics[model.id]:model.profile_metrics;
   const viewText=pair=>pair[lang==='en'?1:0];
   const views=current?buildViews():null;
   const compactCoverage=current;
   const coverageNames={lean_subcategory:'formalization',open_research_family:'openResearch',benchmark_subcategory:'smc',
-   fixed_weighted_category:'smc',manuscript:'tasteManuscripts',theorem_extension_family:'legacyTaste',research_opportunity:'initiativeOpportunities',depth_family:'depthFamilies',open_research_opportunity:'openResearchOpportunities'};
-  const coverage=metric=>{if(exploring)return project.coverage(metric,lang);const {unit,reviewed,planned}=metric.coverage,count=reviewed+'/'+planned,key=coverageNames[unit];
-   const base=compactCoverage&&reviewed===planned?'':key?t(key)+' · '+count:count+' '+t('settled');
+   fixed_weighted_category:'smc',open_proof_slot:'openProofCoverage',manuscript:'tasteManuscripts',theorem_extension_family:'legacyTaste',research_opportunity:'initiativeOpportunities',depth_family:'depthFamilies',open_research_opportunity:'openResearchOpportunities'};
+  const coverage=metric=>{if(exploring)return styleProfile.coverage(metric,lang);const {unit,reviewed,planned}=metric.coverage,count=reviewed+'/'+planned,key=coverageNames[unit];
+   const base=compactCoverage&&reviewed===planned?'':localProfile&&['local_profile_evidence_slot','updated_research_opportunity'].includes(unit)?count+' '+t('localReviewed'):key?t(key)+' · '+count:count+' '+t('settled');
    if(structureBased&&['depth_family','open_research_opportunity'].includes(unit)&&reviewed<planned)
     return base+' · '+t('reviewedWeight')+' '+metric.coverage.weight_reviewed+'/'+metric.coverage.weight_planned;
    const taste=metric.taste_coverage;
@@ -453,8 +517,14 @@
     compactCoverage&&task.reviewed===task.planned&&!componentsMissing?'':t('newTask')+' '+task.reviewed+'/'+task.planned;
    const components=task.components_planned>1&&(!compactCoverage||componentsMissing)?' ('+t('components')+' '+task.components_reviewed+'/'+task.components_planned+')':'';
    return [metric.base_coverage?base:t('baseUnknown'),observed+components].filter(Boolean).join(' · ');};
-  const separateCoverage=['formalization','open_research',tasteAxis.id,...(opportunityBased?['initiative']:[]),...(structureBased?['depth']:[])];
-  const settledCoverage=model=>{if(exploring)return project.legend(model,lang);const counts=axes.filter(axis=>axis.id!=='completion'&&!separateCoverage.includes(axis.id)).map(axis=>model.profile_metrics[axis.id].coverage.reviewed),low=Math.min(...counts),high=Math.max(...counts);
+  const separateCoverage=['formalization','open_research',openProofAxis.id,tasteAxis.id,...(opportunityBased?['initiative']:[]),...(structureBased?['depth']:[])];
+  const settledCoverage=model=>{
+   if(exploring)return styleProfile.legend(model,lang);
+   if(localProfile){
+    const exact=axes.filter(axis=>finite(model.profile_metrics[axis.id].exact)).length;
+    return exact===axes.length?'':exact+'/'+axes.length+' '+t('exactAxes');
+   }
+   const counts=axes.filter(axis=>axis.id!=='completion'&&!separateCoverage.includes(axis.id)).map(axis=>model.profile_metrics[axis.id].coverage.reviewed),low=Math.min(...counts),high=Math.max(...counts);
    const families=compactCoverage&&low===35?'':(low===high?low:low+'–'+high)+'/35 '+t('settled');
    return [families,...separateCoverage.filter(id=>model.profile_metrics[id]).map(id=>coverage(model.profile_metrics[id]))].filter(Boolean).join(' · ')};
   const appendLogo=(target,model)=>{if(model.logo?.data_url){const image=node('img');image.src=model.logo.data_url;image.alt='';target.append(image)}};
@@ -539,7 +609,7 @@
    target.addEventListener('focus',()=>{keyboard=id;focus()});target.addEventListener('blur',()=>{keyboard=null;focus()})}
   function labelLines(value){const words=value.split(/\s+/),lines=[];let current='';for(const word of words){if(current&&(current+' '+word).length>15){lines.push(current);current=word}else current=current?current+' '+word:word}if(current)lines.push(current);return lines.length>2?[lines[0],lines.slice(1).join(' ')]:lines}
   function renderChart(){
-   series.clear();const maximum=exploring?project.maximum:100,ticks=exploring?project.ticks:[20,40,60,80,100];
+   series.clear();const maximum=exploring?styleProfile.maximum:100,ticks=exploring?styleProfile.ticks:[20,40,60,80,100];
    const chart=svg('svg',{viewBox:'0 0 520 460',role:'img','aria-labelledby':'mp-chart-title mp-chart-description'});
    const title=svg('title',{id:'mp-chart-title'});title.textContent=t('chart');const description=svg('desc',{id:'mp-chart-description'});description.textContent=t('note');chart.append(title,description);
    for(const tick of ticks){const center=point(0,0,axes.length),edge=point(0,tick*100/maximum,axes.length);chart.append(svg('circle',{cx:center.x,cy:center.y,r:center.y-edge.y,class:'mp-grid'+(tick===maximum?' mp-grid-outer':'')}));const label=svg('text',{x:270,y:edge.y+4,class:'mp-tick'});label.textContent=String(tick);chart.append(label)}
@@ -578,9 +648,15 @@ button.append(identity);focusEvents(button,id);button.addEventListener('click',(
      if(metric.exact===null){cell.className='mp-uncertain';
       if(exploring)cell.append(node('span','—','mp-axis-value'));
       else if(axis.id===tasteAxis.id&&metric.lower===0&&metric.upper===100)cell.append(node('span',t('tasteUnknown'),'mp-axis-value'));
-      else cell.append(node('span',format(metric.lower)+'–'+format(metric.upper),'mp-axis-value'),node('small',t('confirmed')+' '+format(metric.confirmed),'mp-cell-confirmed'));
+      else{
+       cell.append(node('span',format(metric.lower)+'–'+format(metric.upper),'mp-axis-value'));
+       if(metric.confirmed!=null)cell.append(node('small',t('confirmed')+' '+format(metric.confirmed),'mp-cell-confirmed'));
+      }
      }else cell.append(node('span',format(metric.exact),'mp-axis-value'));
-     const detail=coverage(metric);if(detail)cell.append(node('small',detail,'mp-cell-coverage'));tr.append(cell)});body.append(tr);
+     const detail=coverage(metric);if(detail)cell.append(node('small',detail,'mp-cell-coverage'));
+     const note=exploring&&styleProfile.tableNote?.(model,axis.id,lang);
+     if(note)cell.append(node('small',note,'mp-cell-coverage'));
+     tr.append(cell)});body.append(tr);
    }table.replaceChildren(caption,head,body);
   }
   function renderMeanings(){el('meanings').hidden=false;
@@ -598,20 +674,65 @@ button.append(identity);focusEvents(button,id);button.addEventListener('click',(
   function setSelection(ids){const chosen=new Set(ids);selected=models.filter(model=>chosen.has(model.id)).map(model=>model.id);if(!chosen.has(pinned))pinned=null;hovered=null;keyboard=null;
    const url=new URL(selectionUrl(win.location.href,selected));url.searchParams.delete('exploration-models');
    win.history.replaceState(null,'',url.href);win.MG?.refreshModelLinks?.();signature='';render()}
-  function registerProject(value){
-   if(!current||!views||project||value?.id!=='exploration'||value.maximum!==4||!models.every(model=>value.metrics[model.id]))return false;
-   project=value;projectTabs=node('div',undefined,'mp-project-control');projectButtons={};
-   projectTabs.setAttribute('role','group');
-   for(const [key,label]of Object.entries({overview:['总览','Overview'],exploration:value.label})){
-    const button=node('button',undefined,'mp-project-tab');button.type='button';button.dataset.profileProject=key;
-    button.addEventListener('click',()=>{const url=new URL(win.location.href);url.searchParams.set('profile-project',key);win.history.replaceState(null,'',url.href);win.MG?.refreshModelLinks?.();render()});
-    projectButtons[key]={button,label};projectTabs.append(button);
+  function setProject(key){const url=new URL(win.location.href);url.searchParams.set('profile-project',key);
+   win.history.replaceState(null,'',url.href);win.MG?.refreshModelLinks?.();render()}
+  function installProjectTabs(){
+   if(!project)return;
+   if(!projectTabs){
+    projectTabs=node('div',undefined,'mp-project-control');projectTabs.setAttribute('role','group');
+    views.toolbar.before(projectTabs);
    }
-   views.toolbar.before(projectTabs);
+   const tabs={overview:['总览','Overview'],exploration:project.label};
+   const comparison=project.comparison;
+   if(comparison)tabs[comparison.id]=comparison.label;
+   for(const [key,label]of Object.entries(tabs)){
+    if(!projectButtons[key]){
+     const button=node('button',undefined,'mp-project-tab');button.type='button';button.dataset.profileProject=key;
+     if(key===comparison?.id)button.setAttribute('aria-controls',comparison.panel.id);
+     button.addEventListener('click',()=>setProject(key));
+     projectButtons[key]={button,label};
+    }
+    projectTabs.append(projectButtons[key].button);
+   }
+  }
+  function installStyleSources(){
+   const toolbar=node('div',undefined,'mp-view-control'),group=node('div',undefined,'segmented');
+   group.setAttribute('role','group');
+   const sources={proofs:['共同证明','Common proofs'],research:['三轮独立研究','Three-round independent research']};
+   const buttons=Object.entries(sources).map(([key,label])=>{
+    const button=node('button');button.type='button';button.dataset.profileStyleSource=key;
+    button.addEventListener('click',()=>{
+     const url=new URL(win.location.href);url.searchParams.set('profile-style-source',key);
+     win.history.replaceState(null,'',url.href);render();
+    });
+    group.append(button);
+    return {key,label,button};
+   });
+   toolbar.append(group);
+   projectTabs.after(toolbar);
+   return {toolbar,group,buttons};
+  }
+  function registerProject(value){
+   const permitted=data.benchmark_version==='1.4.0'?[4,100]:[4];
+   const usable=profile=>permitted.includes(profile.maximum)&&models.every(model=>profile.metrics[model.id]);
+   if(!current||!views||project||value?.id!=='exploration'||!usable(value)||
+      value.research&&!usable(value.research))return false;
+   project=value;installProjectTabs();
+   if(value.research)styleSources=installStyleSources();
    if(value.extras)el('meanings').after(value.extras);
+   if(value.comparison)views.toolbar.after(value.comparison.panel);
+   if(value.overviewEntry){
+    projectEntry=node('a',undefined,'mp-coverage-note');
+    projectEntry.addEventListener('click',event=>{
+     if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+     event.preventDefault();setProject('exploration');projectButtons.exploration.button.focus();
+    });
+    el('description').after(projectEntry);
+   }
    const url=new URL(win.location.href);
    if(!url.searchParams.has('profile-models')&&url.searchParams.has('exploration-models'))url.searchParams.set('profile-models',url.searchParams.get('exploration-models'));
    url.searchParams.delete('exploration-models');
+   if(value.combined)url.searchParams.delete('profile-style-source');
    if(url.hash==='#exploration-orientation'){url.searchParams.set('profile-project','exploration');url.hash='#mathematical-profile'}
    if(url.href!==win.location.href)win.history.replaceState(null,'',url.href);
    signature='';render();return true;
@@ -625,26 +746,55 @@ button.append(identity);focusEvents(button,id);button.addEventListener('click',(
   }
   function render(){
    const url=new URL(win.location.href);
-   if(current&&url.searchParams.has('profile-stage')){
-    url.searchParams.delete('profile-stage');win.history.replaceState(win.history.state,'',url.href);
-   }
+   if(current)url.searchParams.delete('profile-stage');
+   if(data.benchmark_version==='1.4.0'&&url.searchParams.get('profile-project')==='open-proofs')url.searchParams.delete('profile-project');
+   if(url.href!==win.location.href)win.history.replaceState(win.history.state,'',url.href);
    const query=url.search,nextStage=stageFor(data,query);
    if(nextStage!==stage){const next=prepare(data,compare,nextStage);if(next){stage=nextStage;({models,axes,profile}=next);overviewAxes=axes;byId.clear();for(const model of models)byId.set(model.id,model);pinned=null;hovered=null;keyboard=null;buildControls();signature=''}}
    if(stageSwitch)stageSwitch.checked=stage==='revision';
    lang=new URLSearchParams(query).get('lang')==='en'?'en':'zh';selected=readSelection(query,models,compare);
-   exploring=!!project&&url.searchParams.get('profile-project')==='exploration';axes=exploring?project.axes:overviewAxes;
+   const requested=url.searchParams.get('profile-project');
+   const comparison=project?.comparison,comparing=comparison?.id===requested;
+   const styleSource=project?.research&&url.searchParams.get('profile-style-source')!=='research'?'proofs':'research';
+   styleProfile=styleSource==='research'&&project?.research?project.research:project;
+   exploring=!!project&&requested==='exploration';axes=exploring?styleProfile.axes:overviewAxes;
+   activeProject=comparing?comparison.id:exploring?'exploration':'overview';
    let {view,axis}=views?viewFor(query,axes):{view:null,axis:null};
    if(exploring&&view==='bars')view='radar';
-   const key=[stage,lang,selected.join(','),exploring,view,axis].join('|');if(key===signature)return;signature=key;
+   const key=[stage,lang,selected.join(','),activeProject,view,axis,exploring?styleSource:''].join('|');if(key===signature)return;signature=key;
+   if(projectTabs){projectTabs.setAttribute('aria-label',viewText(['数学画像子项','Mathematical profile projects']));
+    for(const [key,{button,label}]of Object.entries(projectButtons)){button.textContent=viewText(label);button.setAttribute('aria-pressed',String(key===activeProject))}
+    if(project?.extras)project.extras.hidden=!exploring;
+    if(comparison)comparison.panel.hidden=!comparing;
+   }
+   if(styleSources){
+    styleSources.toolbar.hidden=!exploring;
+    styleSources.group.setAttribute('aria-label',viewText(['数学风格样本','Mathematical style evidence']));
+    for(const {key,label,button}of styleSources.buttons){
+     button.textContent=viewText(label);button.setAttribute('aria-pressed',String(key===styleSource));
+    }
+   }
+   if(projectEntry){
+    const target=new URL(url.href);target.searchParams.set('profile-project','exploration');target.hash='#mathematical-profile';
+    projectEntry.href=target.href;projectEntry.textContent=viewText(project.overviewEntry);projectEntry.hidden=activeProject!=='overview';
+   }
+   if(comparison){
+    views.toolbar.hidden=comparing;
+    el('description').hidden=comparing;
+   }
+   if(comparing){
+    el('title').textContent=viewText(comparison.label);
+    el('review').textContent=t('review');
+    el('meanings').hidden=true;
+    for(const pane of Object.values(views.panes))pane.hidden=true;
+    comparison.render(lang);
+    return;
+   }
    if(!selected.includes(pinned))pinned=null;if(!selected.includes(hovered))hovered=null;if(!selected.includes(keyboard))keyboard=null;
    for(const [id,message]of Object.entries({title:'title',description:'description',review:'review',note:'note','focus-note':'focus','values-title':'values','coverage-note':'coverage',empty:'empty','picker-title':'picker'}))el(id).textContent=t(message);
    if(stageSwitch)el('continuation-label').textContent=t('continuation');
    for(const [key,button]of controls)button.textContent=t(key);for(const [id,checkbox]of checkboxes)checkbox.checked=selected.includes(id);
    controls.get('brands').title=t('brandHint');
-   if(projectTabs){projectTabs.setAttribute('aria-label',viewText(['数学画像子项','Mathematical profile projects']));
-    for(const [key,{button,label}]of Object.entries(projectButtons)){button.textContent=viewText(label);button.setAttribute('aria-pressed',String(exploring?key==='exploration':key==='overview'))}
-    if(project.extras)project.extras.hidden=!exploring;
-   }
    el('count').textContent=selected.length+'/'+models.length;
    picker.setAttribute('aria-label',t('picker')+' · '+t('selected')+' '+selected.length+t('of')+models.length+' '+t('models'));
    el('empty').hidden=selected.length>0;
@@ -659,7 +809,7 @@ button.append(identity);focusEvents(button,id);button.addEventListener('click',(
    }
    if(!views||view==='radar'){renderChart();renderLegend();focus()}
    if(!views||view==='table')renderTable(views?models:selected.map(id=>byId.get(id)));
-   if(exploring)project.renderExtras?.({models:selected.map(id=>byId.get(id)),lang,view});
+   if(exploring)project.renderExtras?.({models:selected.map(id=>byId.get(id)),lang,view,source:styleSource});
   }
   if(stageSwitch){
    stageControl.hidden=!hasRevisionStage(data)||!data.mathematical_profile_revision;
@@ -673,8 +823,8 @@ button.append(identity);focusEvents(button,id);button.addEventListener('click',(
    modelChoices.hidden=!modelChoices.hidden;
    picker.setAttribute('aria-expanded',String(!modelChoices.hidden));
   });
-  buildControls();render();win.addEventListener('mg:updated',render);win.addEventListener('popstate',render);
-  return {render,setSelection,selected:()=>[...selected],stage:()=>stage,registerProject,project:()=>exploring?'exploration':'overview'};
+  buildControls();installProjectTabs();render();win.addEventListener('mg:updated',render);win.addEventListener('popstate',render);
+  return {render,setSelection,selected:()=>[...selected],stage:()=>stage,registerProject,project:()=>activeProject};
  }
  return {AXES,brand,styleFor,representatives,readSelection,selectionUrl,validMetric,geometry,stageFor,prepare,mount};
 });

@@ -1,6 +1,20 @@
-# 规则与评分索引 · 1.3.0
+# 规则与评分索引
 
-这里说明当前榜单每个条目的含义、分母和详细标准。题目与评分来源分别版本化：已发布的1.0.0基础题包仍是39题，1.2.0增加选定失分题的中性续答，1.3.0加入一道独立开放研究题。旧题、原答、原评和已发布资产不随新版展示改写。当前新增判断为AI审核，人工数学审核仍待完成。
+题包、答题条件与评分版本分别留档。当前榜单采用 1.4.0 评分版，已发布基础题包为 1.0.0。新增判断经 AI 审核，人工数学审核另行记录。
+
+## 1.4.0 评测口径
+
+书面证明、Lean、辅助研究、独立开放研究和开放证明依次占 30、25、25、10、10 分。本版采用 45 项任务、41 个数学家族和 50 次规定交付。39 项基础初答中采用本版选定的五项书面证明，整章 Lean 的三轮自查和独立开放研究的三稿分别保留原定轨迹。中性续答另计。
+
+五道开放证明等权，每道占总榜 2 分。MC 按核验的进展给分，RMC 扣除有据的数学错误，SMC 要求按时提交并独立核验完整解。每项来源保留实际适用的时限和交付条件。榜单列入已结算配置，画像和路线对照依据各自已审核的可比材料保留覆盖率。参考成本按已记录的用量和所用 API 费率计算。[在线评测指南](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=zh#assessment-guide)
+
+## Edition 1.4.0
+
+Written proofs, Lean, supporting research, independent open research and open proofs contribute 30, 25, 25, 10 and 10 points, respectively. The edition has 45 logical tasks, 41 mathematical families and 50 prescribed deliveries. Each of the five open proofs contributes two points. MC credits verified progress, RMC applies supported mathematical deductions, and SMC requires a timely, independently verified complete solution. Resource comparisons use recorded usage and applicable reference rates. [Live assessment guide](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=en#assessment-guide)
+
+## 1.3.0 及早期规则
+
+1.2.0 加入选定失分题的中性续答，1.3.0 加入一道独立开放研究题。以下评分定义和来源说明对应 1.3.0 及早期版本。
 
 ## 题目、交付与权重
 

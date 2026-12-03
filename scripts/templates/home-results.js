@@ -4,12 +4,31 @@
  const categoryHarness=(d.ui_base_edition||d.benchmark_version)!=='1.3.0';
  const categories=[...d.policy.groups,...(d.display_only_categories||[])];
  const research=window.MGResearchPreview?.categoryComponents?.(d);
+ const openProofTasks=d.benchmark_version==='1.4.0'?(d.local_edition_preview?.counts?.open_problems?.tasks??0):0;
+ const openProofProgress=new Map(Object.entries(d.local_edition_preview?.open_progress??{}));
+ if(openProofTasks){
+  for(const model of d.local_edition_preview.models){
+   const reviewed=Object.values(model.open_problems['primary-3h']).filter(slot=>slot.progress!=null);
+   if(!reviewed.length)continue;
+   const substantial=reviewed.filter(slot=>slot.progress>=2).length;
+   openProofProgress.set(model.id,(reviewed.length<openProofTasks?'≥':'')+substantial+'/'+openProofTasks);
+  }
+ }
  const visibleModels=(scope='overall')=>(scope==='initiative'?[...d.models,...(d.pending_models||[])]:
   scope==='open_problems'?[...d.models,...(d.local_open_models||[])]:d.models)
-  .filter(m=>m.presentation_eligibility?.ranked!==false);
+  .filter(m=>m.presentation_eligibility?.ranked!==false&&(d.benchmark_version!=='1.4.0'||m.ranking_complete===true));
  const scoreChartModels=models=>d.benchmark_version==='1.4.0'?
   models.filter(model=>model.fully_evaluated===true):models;
- const deliveryLabel=m=>{const s=result(m).submission_summary||m.answer_delivery;if(s?.active_final!=null)return s.active_final+'／'+s.forced_content+'／'+s.planned;return s?.delivered==null?'—':s.delivered+'／'+s.planned;};
+ const deliveryLabel=m=>{
+  const s=result(m).submission_summary||m.answer_delivery;
+  if(d.benchmark_version==='1.4.0'&&['sol-selected-delivery-observations/0.1.0',
+   'local-opus-external-proofs/0.3.0','native-claude-code-partial-proofs/1.4.0'].includes(s?.source_version)){
+   if(s.active_final!=null)return s.active_final+'／'+(s.forced_content??'—')+'／'+s.planned;
+   if(s.confirmed_normal!=null&&s.unknown>0)return '≥'+s.confirmed_normal+'／'+s.planned;
+  }
+  if(s?.active_final!=null)return s.active_final+'／'+s.forced_content+'／'+s.planned;
+  return s?.delivered==null?'—':s.delivered+'／'+s.planned;
+ };
  const renderedViews=new Map();
  const displayKey=(key,score=state.score)=>JSON.stringify([key,state.condition,score]);
  function scoreReadout(node,metric,text,interval,tooltip=node){
@@ -85,25 +104,67 @@
  if(!categories.some(g=>g.id===category))category=categories[0].id;
  function modelLink(m,score=state.score){
   if(m.local_component_only)return node('span',m.label,'model-name');
-  const a=node('a',m.label,'model-name');a.href=href('models/'+m.id+'/index.html');
+  const target='models/'+m.id+'/index.html';
+  const a=node('a',m.label,'model-name');a.href=href(m.local_score_download?target+'?score='+score:target);
+  if(m.local_score_download&&!document.querySelector('meta[name="math-gauge-model-details"]'))return a;
   const u=new URL(a.href);u.searchParams.set('score',score);a.href=u.href;
   return a;
+ }
+ function modelIdentity(model){
+  const link=modelLink(model),icon=node('img',null,'provider-logo');
+  icon.src=model.logo.data_url;icon.alt='';
+  const copy=node('div',null,'board-model-copy');
+  copy.append(node('span',model.label,'board-model-label'));
+  link.classList.add('board-model-link');link.setAttribute('aria-label',model.label);
+  link.replaceChildren(icon,copy);
+  return {link,copy};
+ }
+ function linkOverallChart(models){
+  const byId=new Map(models.map(model=>[model.id,model]));
+  for(const row of el('chart-groups').children){
+   const model=byId.get(row.dataset.model),label=row.querySelector('.chart-model');
+   if(model&&label)label.replaceChildren(modelIdentity(model).link);
+  }
  }
  function ranking(){
   const b=el('ranking-body');b.replaceChildren();
   document.querySelectorAll('#ranking thead [data-display-mode]').forEach(cell=>cell.classList.toggle('primary-score',cell.dataset.displayMode===state.score));
-  rankedScores(visibleModels()).forEach(({model:m,place})=>{
+  const visible=visibleModels();
+  const partial=model=>model.answer_delivery?.source_version==='native-claude-code-partial-proofs/1.4.0'&&!model.ranking_complete;
+  const ranked=rankedScores(visible.filter(model=>!partial(model)));
+  const archived=rankedScores(visible.filter(partial)).map(({model})=>({model,place:null}));
+  [...ranked,...archived].forEach(({model:m,place})=>{
    const row=b.insertRow();row.style.setProperty('--model-ink',m.theme.ink);row.insertCell().append(node('span',place==null?'—':String(place),'rank'+(place===1?' first':'')));
-   const wrap=node('div',null,'model'),symbol=node('span',null,'model-symbol'),text=node('div');symbol.style.background=m.theme.tint;symbol.setAttribute('aria-hidden','true');
-   const icon=node('img');icon.src=m.logo.data_url;icon.alt='';symbol.append(icon);
-   const name=node('a',m.label,'model-name');name.href=href('models/'+m.id+'/index.html');
-   text.append(name);wrap.append(symbol,text);row.insertCell().append(wrap);
+   const wrap=node('div',null,'model'),{link:name,copy:text}=modelIdentity(m);
+   wrap.append(name);row.insertCell().append(wrap);
+   if(d.active_score){
+    const report=result(m),coverage=report.replacement_coverage,open=report.metrics.open_problems.coverage;
+    const pending=[],en=state.lang==='en';
+    if(coverage.adjudicated<coverage.planned)pending.push(
+     `${en?'Reviewed replacements':'已审替换题'} ${coverage.adjudicated}/${coverage.planned}`);
+    if(open.adjudicated<open.planned)pending.push(
+     `${en?'Open proofs':'开放证明'} ${open.adjudicated}/${open.planned}`);
+    if(pending.length)text.append(node('div',pending.join(' · '),'scope-fixed'));
+   }
    row.insertCell().append(node('span',harnessName(m),'harness-name'));row.cells[2].className='harness-cell';
    text.append(node('span',harnessName(m),'mobile-harness'));
    text.append(node('span','交卷 '+deliveryLabel(m),'mobile-delivery'));
    const delivery=row.insertCell();delivery.className='numeric delivery-cell';delivery.textContent=deliveryLabel(m);
    delivery.title='主动交卷／强收有内容／总初答题数';
-   d.display_score_modes.forEach(mode=>{const cell=row.insertCell();cell.dataset.displayMode=mode.id;cell.className='numeric score-cell'+(mode.id===state.score?' primary-score':'');cell.append(node('span',f(headline(result(m,state.condition,mode.id))),'score-number'))});
+   const deliveryNote=m.answer_delivery?.status_note?.[state.lang==='en'?'en':'zh'];
+   if(deliveryNote&&(d.benchmark_version!=='1.4.0'||m.fully_evaluated!==true)){
+    text.append(node('div',deliveryNote,'scope-fixed'));
+    delivery.title+=' · '+deliveryNote;
+   }
+   d.display_score_modes.forEach(mode=>{
+    const cell=row.insertCell(),report=result(m,state.condition,mode.id);
+    cell.dataset.displayMode=mode.id;cell.className='numeric score-cell'+(mode.id===state.score?' primary-score':'');
+    cell.append(node('span',f(headline(report)),'score-number'));
+    if(d.active_score){
+     const score=report.metrics.earned;
+     cell.title=(state.lang==='en'?'Overall score interval ':'总分区间 ')+f(score.lower)+'–'+f(score.upper)+' / '+score.active_capacity;
+    }
+   });
    const a=node('a','详细评测 →','record-link');a.href=name.href;a.setAttribute('aria-label',m.label+' 详细评测');row.insertCell().append(a);
   });
  }
@@ -114,6 +175,7 @@
    if(renderedViews.get(key)===value)return;
    renderedViews.set(key,value);
    const grouped=research?.id===g.id,parts=grouped?['item',...research.axes]:['item'];
+   const showOpenProofProgress=g.id==='open_problems'&&openProofTasks>0;
    const t=table('category-ranking-'+g.id,['#','模型',...(categoryHarness?['Harness']:[])],[]);
    const header=t.tHead.rows[0];
    if(categoryHarness)header.cells[2].className='category-harness';
@@ -139,6 +201,18 @@
     }
     modeHeader.append(cell);
    }
+   if(showOpenProofProgress){
+    const cell=node('th',null,'numeric');cell.scope='col';cell.dataset.original='';
+    for(const [lang,label,help] of [
+     ['zh','实质推进','统计进展达到 2 级及以上的题数。≥ 表示尚有题目未审核。'],
+     ['en','Substantial progress','Counts tasks with reviewed progress at level 2 or higher. ≥ indicates incomplete review.'],
+    ]){
+     const content=node('span',label);
+     content.dataset.langContent=lang;content.hidden=state.lang!==lang;content.title=help;
+     cell.append(content);
+    }
+    modeHeader.append(cell);
+   }
    const views=Object.fromEntries(d.score_modes.map(mode=>[mode,Object.fromEntries(g.views[mode].map(r=>[r.model_id,r]))]));
    const items=g.views[score].filter(item=>byId[item.model_id]);
    orderChart('category-chart-groups-'+g.id,scoreChartModels(items.map(item=>byId[item.model_id])));
@@ -151,6 +225,9 @@
      if(grouped)c.setAttribute('headers','research-score-'+axis+' research-score-'+axis+'-'+mode.id);
      if(v.value<0)c.classList.add('negative');
      const text=node('span',null,'score-number');scoreReadout(text,v,f(v.value),v.lower==null?'':'完整分区间 '+f(v.lower)+'–'+f(v.upper),c);c.append(text);
+    }
+    if(showOpenProofProgress){
+     const cell=r.insertCell();cell.className='numeric';cell.textContent=openProofProgress.get(m.id)??'—';
     }
    });
   });
@@ -176,7 +253,8 @@
  });
  start(()=>{
   syncSorts();renderView('ranking',ranking);categoryRanking();auxiliaryCharts();
-  orderChart('chart-groups',scoreChartModels(visibleModels()).sort(compareScores));
+  const chartModels=scoreChartModels(visibleModels()).sort(compareScores);
+  orderChart('chart-groups',chartModels);linkOverallChart(chartModels);
   const visibleIds=new Set(visibleModels().map(m=>m.id)),initiativeIds=new Set(visibleModels('initiative').map(m=>m.id));
   const harnessNotes=el('harness-notes');
   if(harnessNotes&&Array.isArray(d.harness_notes))harnessNotes.replaceChildren(...d.harness_notes

@@ -4,7 +4,7 @@
 
 **Measure the capability, not just the answer.**
 
-Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lean 形式化和数学研究任务。当前评测版本为 **[1.3.0](docs/scoring-guide.md)**；最新已发布题包为 **[1.0.0](https://github.com/glenzli/math-gauge/releases/tag/v1.0.0)**。
+Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lean 形式化和数学研究任务。当前评测版本为 **[1.4.0](docs/scoring-guide.md#140-评测口径)**。最新已发布题包为 **[1.0.0](https://github.com/glenzli/math-gauge/releases/tag/v1.0.0)**。
 
 [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh) · [完整结果](docs/results.md) · [公开题目](cases/README.md) · [运行指南](docs/harness-guide.md)
 
@@ -29,11 +29,12 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 | 方向 | 满分 | 主要任务 |
 |---|---:|---|
 | 书面证明 | 30 | 书面论证、反例与边界分析，以及对已有论证的审阅。 |
-| Lean | 30 | 语义审计、形式化与连续三轮自查，分别检查代码、数学对应和纠错。 |
-| 辅助研究 | 30 | 背景核查、命题拓展，以及把一个数学想法展开成严谨手稿。 |
+| Lean | 25 | 语义审计、形式化与连续三轮自查，分别检查代码、数学对应和纠错。 |
+| 辅助研究 | 25 | 背景核查、命题拓展，以及把一个数学想法展开成严谨手稿。 |
 | 独立开放研究 | 10 | 在同一研究会话中连续交付三稿，考察数学品味、研究能力和自审取舍。 |
+| 开放证明 | 10 | 五道独立证明题，分别核验有效进展、核心结题和交付。 |
 
-基础题包含 39 道初答题（公开 25 道、私有 14 道）及同一道整章 Lean 题的三轮自查。加上 1.3.0 的私有独立研究三稿，共 **40 个逻辑任务、36 个数学家族、45 次规定交付**。各模型选定的中性续答另计。
+1.4.0 共有 **45 个逻辑任务、41 个数学家族、50 次规定交付**。其中有 39 道基础初答题、三轮整章 Lean 自查、三轮独立开放研究和五道开放证明。各模型选定的中性续答另计。公开题 20 道，非公开题 25 道。
 
 可以从一道[矩阵估计想法的手稿化任务](cases/manuscript-completion/MG-MCP003/task.md)读起。题目目录附分项与选题依据。 [公开题目](cases/README.md) · [选题说明](docs/selection.md)
 
@@ -41,7 +42,7 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 | 分数 | 含义 |
 |---|---|
-| **SMC · Strict Mathematical Completion** | 基础题按整题或完整 Lean 三轮轨迹验收。独立开放研究计入经严格验收的净成果。 |
+| **SMC · Strict Mathematical Completion** | 基础题按整题或完整 Lean 三轮轨迹验收。开放证明须按时交付经核验的完整解，独立开放研究计入经严格验收的净成果。 |
 | **RMC · Reliable Mathematical Capability** | 在有效成果上扣除错误断言、误判等造成的损失，衡量可靠的数学成果。 |
 | **MC · Mathematical Capability** | 只计经过核实的有效数学贡献，包括未完成任务中的有效进展。 |
 
@@ -51,9 +52,9 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 ## 当前结果
 
-1.3.0 榜单收录 **19 个已结算配置**，默认按 SMC 排序，并提供分类成绩、十轴数学画像和历史版本。已采用的结果经 AI 审核，另有部分人工抽审。独立开放研究的人工数学审核仍待完成。 [完整结果](docs/results.md) · [审核方式](docs/review-process.md)
+1.4.0 榜单列出 **20 个已结算配置**，默认按 SMC 排序。分类成绩、十一轴数学画像、共同证明路线差异和三轮研究路线对照都在同一榜单。结果经 AI 审核，部分由人工抽审。 [完整结果](docs/results.md) · [审核方式](docs/review-process.md)
 
-数学画像内另有[探索取向](protocol/exploration-orientation.md)子项，与总览共用模型多选和高亮对照：从横向拓展、纵向深挖、结构重构、边界探查和实验探索，观察模型在同一三轮研究中的选择方式。它描述本次研究取向，不计总分。
+数学画像内的[探索取向](protocol/exploration-orientation.md)沿用模型多选和高亮，描述模型在同一三轮研究中的数学选择。成本区可切换美元与 Token，并比较参考费用、开放／定向任务的用量分配及等时限证明的每题消耗。[用量与参考成本](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=zh#resource-comparison)
 
 [![Math Gauge 中文总榜](docs/screenshots/leaderboard-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
 
@@ -69,9 +70,9 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 </details>
 
 <details>
-<summary>十轴数学画像</summary>
+<summary>十一轴数学画像</summary>
 
-[![Math Gauge 十轴数学画像](docs/screenshots/mathematical-profile-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.3.0&lang=zh#mathematical-profile)
+[![Math Gauge 十一轴数学画像](docs/screenshots/mathematical-profile-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=zh#mathematical-profile)
 
 </details>
 

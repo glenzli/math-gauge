@@ -4,7 +4,7 @@
 
 **Measure the capability, not just the answer.**
 
-Math Gauge evaluates models on mathematical work: written proofs, Lean formalization and mathematical research tasks. The current assessment edition is **[1.3.0](docs/scoring-guide.md#english)**; the latest published task distribution is **[1.0.0](https://github.com/glenzli/math-gauge/releases/tag/v1.0.0)**.
+Math Gauge evaluates models on written proofs, Lean formalization and mathematical research. The current assessment edition is **[1.4.0](docs/scoring-guide.md#edition-140)**. The latest published task distribution is **[1.0.0](https://github.com/glenzli/math-gauge/releases/tag/v1.0.0)**.
 
 [Live leaderboard](https://glenzli.com/benchmarks/math-gauge/?lang=en) · [Full results](docs/results.md) · [Public tasks](cases/README.md) · [Harness guide](docs/harness-guide.md)
 
@@ -29,11 +29,12 @@ Over the course of this work, I moved from mainly using Gemini and Claude to GPT
 | Area | Points | Main tasks |
 |---|---:|---|
 | Written proof | 30 | Arguments, counterexamples, boundary analysis and review of existing arguments. |
-| Lean | 30 | Semantic audits, formalization and three successive self-checks, assessing code, mathematical alignment and error correction. |
-| Supporting research | 30 | Background checks, theorem extensions and developing an idea into a rigorous manuscript. |
+| Lean | 25 | Semantic audits, formalization and three successive self-checks, assessing code, mathematical alignment and error correction. |
+| Supporting research | 25 | Background checks, theorem extensions and developing an idea into a rigorous manuscript. |
 | Independent open research | 10 | Three successive manuscripts in one research session, assessing mathematical taste, research capacity and self-review. |
+| Open proofs | 10 | Five standalone proof tasks with separate checks for verified progress, core resolution and delivery. |
 
-The base suite has 39 initial tasks (25 public and 14 private) and three self-checks of one whole-chapter Lean project. Edition 1.3.0 adds one private independent research task with three manuscripts, bringing the total to **40 logical tasks, 36 mathematical families and 45 prescribed deliveries**. Each model’s selected neutral revisions are additional.
+Edition 1.4.0 has **45 logical tasks, 41 mathematical families and 50 prescribed deliveries**. This includes 39 base answers, three whole-chapter Lean self-checks, three independent research manuscripts and five open proofs. Selected neutral revisions are additional. Of the 45 logical tasks, 20 are public and 25 are nonpublic.
 
 For a first example, read the [matrix-estimate idea-to-manuscript task](cases/manuscript-completion/MG-MCP003/task.md). The catalog and selection notes explain the subcategories and task choices. [Public tasks](cases/README.md) · [Selection rationale](docs/selection.md)
 
@@ -41,7 +42,7 @@ For a first example, read the [matrix-estimate idea-to-manuscript task](cases/ma
 
 | Score | Meaning |
 |---|---|
-| **SMC · Strict Mathematical Completion** | Base tasks use whole-task or full three-round Lean acceptance. Independent open research counts strictly accepted net mathematical credit. |
+| **SMC · Strict Mathematical Completion** | Base tasks use whole-task or full three-round Lean acceptance. Open proofs require a timely, verified full solution. Independent open research counts strictly accepted net mathematical credit. |
 | **RMC · Reliable Mathematical Capability** | Reliable mathematical work after deductions for false claims, misjudgments and related errors. |
 | **MC · Mathematical Capability** | Verified positive mathematical contributions, including valid progress on unfinished tasks. |
 
@@ -51,9 +52,9 @@ A non-Lean base task gets one neutral revision when any of its three scores is c
 
 ## Current results
 
-The 1.3.0 leaderboard lists **19 settled configurations**, ranks by SMC by default and includes category results, ten-axis profiles and historical editions. Adopted results use AI review with some human spot checks. Human mathematical review of the independent research is pending. [Full results](docs/results.md) · [Review process](docs/review-process.md)
+The 1.4.0 leaderboard lists **20 settled configurations** and ranks by SMC by default. It includes category results, eleven-axis profiles, differences on shared proof tasks and comparisons across the three-round study. Adopted results use AI review with some human spot checks. [Full results](docs/results.md) · [Review process](docs/review-process.md)
 
-The [exploration-orientation subproject](protocol/exploration-orientation.md#exploration-orientation) shares the mathematical profile’s model multiselect and highlighting controls. It observes horizontal expansion, vertical deepening, structural reframing, boundary probing and experimental exploration across the same three-round research task. These describe choices in this task and add no overall score.
+The [exploration orientation](protocol/exploration-orientation.md#exploration-orientation) describes mathematical choices across the three-round study and shares the profile’s model selection controls. The resource views compare dollars and tokens, their allocation to open and directed tasks, and consumption on proofs with the same time limit. [Token use and reference cost](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=en#resource-comparison)
 
 [![Math Gauge English leaderboard](docs/screenshots/leaderboard-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?lang=en)
 
@@ -69,9 +70,9 @@ Both plots show SMC on the vertical axis. [Cost method](docs/cost-reference.md) 
 </details>
 
 <details>
-<summary>Ten-axis mathematical profile</summary>
+<summary>Eleven-axis mathematical profile</summary>
 
-[![Math Gauge ten-axis mathematical profile](docs/screenshots/mathematical-profile-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.3.0&lang=en#mathematical-profile)
+[![Math Gauge eleven-axis mathematical profile](docs/screenshots/mathematical-profile-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=en#mathematical-profile)
 
 </details>
 
