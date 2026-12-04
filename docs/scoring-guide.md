@@ -1,6 +1,20 @@
 # 规则与评分索引
 
-题包、答题条件与评分版本分别留档。当前榜单采用 1.4.0 评分版，已发布基础题包为 1.0.0。新增判断经 AI 审核，人工数学审核另行记录。
+题包、答题条件与评分版本分别留档。当前评价版为 1.4.1，已发布基础题包为 1.0.0。新增判断经 AI 审核，人工数学审核另行记录。
+
+## 1.4.1 评测口径
+
+题目、类别权重、数学量规和固定分母沿用 1.4.0。新题包和采用其协议的后续补测中，开放证明到时直接收卷，其余交付单元首次超时可同条件重试一次。确认单次生成触及输出上限，可用正式预算里的预留量同会话续接一次。正式输出额度耗尽时也进入收卷。每个交付单元有一次 15 分钟收卷机会。有效补交稿按原量规评 MC、RMC，SMC 记 0。收卷结束仍无有效终稿，该项三分均记 0。既有补测按实际冻结的条件接纳。 [施考指南](exam-guide-v1.4.1.md) · [执行协议与收卷提示](../protocol/execution-policy-v1.4.1.md)
+
+## Edition 1.4.1
+
+Tasks, category weights, mathematical rubrics and fixed denominators follow edition 1.4.0. In the new exam package and retests that adopt its policy, open proofs enter collection at the first deadline. Other delivery slots may retry once on the same terms after a first timeout. A verified single-generation output cap permits one continuation within the formal limits. Exhaustion of the formal output allowance also opens collection. Each delivery slot has one 15-minute collection window. Valid collected finals receive MC and RMC under the original rubric and zero SMC. Expiry without a valid final receives three zeros. Prior retests retain their actual execution conditions. [Execution protocol](../protocol/execution-policy-v1.4.1.md#english-summary)
+
+### 一次交卷成功率 / First-attempt submission rate
+
+分母为 50 次规定交付。首次有效作答在原定时限与总输出预算内提交有效终稿记 1。依赖延长预算、重试或催收才交卷的情形，以及未交卷，均记 0。同一作答在原预算内续接仍算一次。首次交卷经核实后，仅为补齐计时而重跑的，按原交卷状态计。已确认的纯系统故障从有效尝试计数中排除，另行评测的中性续答也不计入。旧档无法核实是否一次交卷的，保留上下界。
+
+The denominator is all 50 required submissions. A valid final on the first effective attempt within the original time and total output budgets earns 1. A submission that needs an extension, a retry or collection earns 0, as does a missing final. Continuation within the original budget counts as part of the same attempt. A rerun solely to recover timing preserves the verified original delivery outcome. The metric excludes confirmed system-only failures from effective attempts and omits separately assessed neutral revisions. Incomplete historical evidence is reported as a range.
 
 ## 1.4.0 评测口径
 

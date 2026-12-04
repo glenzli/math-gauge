@@ -24,6 +24,39 @@ from .execution_policy import (declared_case_context, declared_case_timeout_seco
 UNKNOWN = (Fraction(0), Fraction(1), None)
 
 
+def score_first_submission(outcomes, *, planned):
+    """Count on-budget first finals across the complete delivery plan."""
+    if planned <= 0 or len(outcomes) != planned or any(
+        value is not True and value is not False and value is not None for value in outcomes
+    ):
+        raise ValueError('First-submission rate requires one tri-state outcome per planned delivery')
+    successful = outcomes.count(True)
+    unknown = outcomes.count(None)
+    lower = float(Fraction(100 * successful, planned))
+    upper = float(Fraction(100 * (successful + unknown), planned))
+    return dict(successful=successful, unknown=unknown, planned=planned,
+                lower=lower, upper=upper, exact=lower if not unknown else None)
+
+
+def score_fixed_route_similarity(task_goals):
+    """Compare calibrated routes, keeping each task and goal in its planned denominator."""
+    if not task_goals or any(not goals for goals in task_goals):
+        raise ValueError('Route similarity requires a nonempty fixed task and goal sample')
+    scores = []
+    observed_tasks = observed_goals = 0
+    for goals in task_goals:
+        compared = [(left, right) for left, right in goals if left is not None and right is not None]
+        observed_tasks += bool(compared)
+        observed_goals += len(compared)
+        # An exact route match earns 1 and a common mechanism with a different variant earns 1/2.
+        credit = sum(2 if left == right else int(left[0] == right[0]) for left, right in compared)
+        scores.append(Fraction(credit, 2 * len(goals)))
+    similarity = sum(scores) / len(scores)
+    # Preserve the ten-point display granularity of the earlier route comparisons.
+    return dict(similarity=10 * int(10 * similarity + Fraction(1, 2)),
+                tasks=observed_tasks, goals=observed_goals)
+
+
 def score_local_written_selection(report, policy, replacements, *, independent_item,
                                  group_weights, published_group_points=None,
                                  published_ordinary_points=None, replacement_values=None):
@@ -229,6 +262,100 @@ def local_open_display_policy(source_policy, policy):
     for child in result['subcategories']:
         child['weight'] = float(Fraction(str(child['weight'])) * Fraction(9, 10))
     return result
+
+
+def score_written_retest_pending_revision(credit, *, mode):
+    """Keep the collected first answer and the unrun neutral revision distinct."""
+    credit = Fraction(str(credit))
+    if mode not in ('capability', 'partial', 'strict') or not -1 <= credit <= 1:
+        raise ValueError('A pending written retest requires a valid first-answer score')
+    confirmed = Fraction(4, 5) * credit
+    minimum = Fraction(-1, 5) if mode == 'partial' else Fraction()
+    return dict(lower=confirmed + minimum / 5, upper=confirmed + Fraction(1, 5),
+                exact=None, confirmed=confirmed)
+
+
+def score_retested_local_proofs(report, assessment, policy, replacements, *,
+                                retained_written_ids=()):
+    """Recompute a 1.4 report from source-bound replacement judgments.
+
+    Replacement scores are mode-specific fractions of a task's full score.
+    The selection layer verifies the old and new evidence. Both use the same
+    task identities and weights, so every untouched leaf is retained exactly.
+    """
+    validate_assessment_policy(assessment)
+    ordinary = set(policy['new_replacements'].values()) | set(policy['original_replacements'].values())
+    retained = set(retained_written_ids)
+    opened = set(policy['open_problem_ids'])
+    written = next(row for row in assessment['groups'] if row['id'] == 'written')
+    argument = next(row for row in assessment['subcategories'] if row['id'] == 'written-argument')
+    weights = policy['weights']
+    if (policy['schema'] != 'math-gauge.local-reclassification-policy/v1'
+            or argument['families'] != policy['ordinary_family_count']
+            or retained and (retained & ordinary or len(retained | ordinary) != argument['families'])
+            or len(opened) != policy['open_problem_count'] or (ordinary | retained) & opened
+            or sum(weights.values()) != 100 or not set(replacements) <= ordinary | retained | opened):
+        raise ValueError('Retests require the retained proof populations and full benchmark weights')
+    written_task = Fraction(weights['written'] * argument['weight'], written['weight'] * argument['families'])
+    open_task = Fraction(weights['open_problems'], len(opened))
+    fields = ('lower', 'upper', 'exact', 'confirmed')
+    shifts = {group: dict.fromkeys(fields, Fraction()) for group in ('written', 'open_problems')}
+    for case, (old_score, new_score) in replacements.items():
+        old = Fraction(str(old_score))
+        if isinstance(new_score, dict):
+            if set(new_score) != set(fields) or new_score['exact'] is not None:
+                raise ValueError('A pending replacement requires explicit unsettled bounds')
+            new = {field: None if field == 'exact' else Fraction(str(new_score[field]))
+                   for field in fields}
+        else:
+            new = dict.fromkeys(fields, Fraction(str(new_score)))
+        if not (-1 <= old <= 1 and -1 <= new['lower'] <= new['confirmed'] <= new['upper'] <= 1):
+            raise ValueError('A replacement score is outside the original task scale')
+        group, weight = ('open_problems', open_task) if case in opened else ('written', written_task)
+        for field, score in new.items():
+            previous = shifts[group][field]
+            shifts[group][field] = None if score is None or previous is None else previous + (score - old) * weight
+
+    result = deepcopy(report)
+    affected = {group: changes for group, changes in shifts.items()
+                if any(value is None or value != 0 for value in changes.values())}
+    if not affected:
+        return result
+    metrics, points = result['metrics'], result['contributions']
+
+    def numbers(metric):
+        return {field: None if metric[field] is None else Fraction(str(metric[field])) for field in fields}
+
+    def assign(metric, values):
+        exact = values['exact']
+        metric.update(lower=_bound(values['lower'] / 100, lower=True),
+            upper=_bound(values['upper'] / 100, lower=False),
+            exact=None if exact is None else _percent(exact / 100), confirmed=float(values['confirmed']))
+        if exact is None:
+            metric['complete'] = False
+
+    def shift(metric, changes, scale=1):
+        old = numbers(metric)
+        if old['exact'] is None:
+            raise ValueError('Retesting requires a settled source snapshot for every affected group')
+        assign(metric, {field: None if delta is None else old[field] + delta * scale
+                        for field, delta in changes.items()})
+
+    for group, changes in affected.items():
+        shift(points[group], changes)
+        shift(metrics[group], changes, Fraction(100, weights[group]))
+    if 'written' in affected:
+        shift(points['written-argument'], affected['written'])
+    per_group = [numbers(points[group]) for group in weights]
+    overall = {field: None if any(item[field] is None for item in per_group)
+               else max(Fraction(), sum(item[field] for item in per_group)) for field in fields}
+    for key in ('overall', 'earned'):
+        assign(metrics[key], overall)
+    if overall['exact'] is None:
+        result['display_exact_only'] = False
+    return result
+
+
 PENDING_REASONS = {"review_pending", "problem_defect_pending", "problem_defect",
                    "infrastructure_error", "execution_failure", "material_unresolved"}
 INCOMPLETE_REASONS = {"candidate_incomplete", "mathematical_incomplete",
