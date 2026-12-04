@@ -15,6 +15,12 @@
     ||(referenceCostAmount(a.cost)??Infinity)-(referenceCostAmount(b.cost)??Infinity)
     ||tiebreak(a.model,b.model));
  }
+ function formatTokenUsage(usage,locale,millions=false){
+  const tokens=usage?.total_tokens;
+  if(!Number.isFinite(tokens))return '—';
+  const prefix=usage.complete||usage.display_recorded_total?'':'≥ ';
+  return prefix+(millions?tokens/1000000:tokens).toLocaleString(locale,millions?{maximumFractionDigits:2}:undefined);
+ }
  function referenceTokenOrder(models,usage,metric,tiebreak){
   return models.filter(model=>usage[model.model_id])
    .map(model=>({model,observation:usage[model.model_id][metric]}))
@@ -53,23 +59,30 @@
   return models.filter(model=>model.cost_note?.marker==='*'&&typeof model.cost_note.text?.[language]==='string')
    .map(model=>({model_id:model.model_id,label:model.label,marker:'*',text:model.cost_note.text[language]}));
  }
- function tokenFrontier(rows,usage,scope,mode){
+ function measuredFrontier(rows,mode,measure){
   const points=rows.filter(model=>model.presentation_eligibility?.ranked!==false&&model.scores[mode].complete&&
-   Number.isFinite(model.scores[mode].value)&&usage[model.model_id]?.[scope]?.complete)
-   .map(model=>({id:model.model_id,tokens:usage[model.model_id][scope].total_tokens,score:model.scores[mode].value}));
-  return points.sort((left,right)=>left.tokens-right.tokens||right.score-left.score||left.id.localeCompare(right.id))
-   .filter(point=>!points.some(other=>other.tokens<=point.tokens&&other.score>=point.score&&
-    (other.tokens<point.tokens||other.score>point.score))).map(point=>point.id);
+   Number.isFinite(model.scores[mode].value))
+   .map(model=>({id:model.model_id,amount:measure(model),score:model.scores[mode].value}))
+   .filter(point=>Number.isFinite(point.amount));
+  return points.sort((left,right)=>left.amount-right.amount||right.score-left.score||left.id.localeCompare(right.id))
+   .filter(point=>!points.some(other=>other.amount<=point.amount&&other.score>=point.score&&
+    (other.amount<point.amount||other.score>point.score))).map(point=>point.id);
  }
- if(typeof module!=='undefined'&&module.exports)module.exports={scoreDomain,formatReferenceCost,costNoteRows,referenceCostOrder,referenceTokenOrder,tokenFrontier};
+ function tokenFrontier(rows,usage,scope,mode){
+  return measuredFrontier(rows,mode,model=>{
+   const record=usage[model.model_id]?.[scope];
+   return record?.complete?record.total_tokens:null;
+  });
+ }
+ if(typeof module!=='undefined'&&module.exports)module.exports={scoreDomain,formatReferenceCost,formatTokenUsage,costNoteRows,referenceCostOrder,referenceTokenOrder,tokenFrontier};
  if(typeof document==='undefined')return;
  const source=document.getElementById('cost-reference-data');if(!source)return;
  const data=JSON.parse(source.textContent),board=document.getElementById('cost-board'),plot=document.getElementById('cost-plot');
- const compactCosts=data.benchmark_version==='1.4.0';
+ const compactCosts=/^1\.4\.[01]$/.test(data.benchmark_version);
  const activeModels=new Map((window.MG?.d.models??[]).map(model=>[model.id,model]));
- data.models=data.models.filter(model=>model.presentation_eligibility?.ranked!==false&&
+ const allModels=data.models.filter(model=>model.presentation_eligibility?.ranked!==false&&
   (!compactCosts||activeModels.get(model.model_id)?.ranking_complete===true));
- const grouped=compactCosts&&data.models.some(model=>model.cost_breakdown);
+ const grouped=compactCosts&&allModels.some(model=>model.cost_breakdown);
  if(compactCosts){
   const notes=document.getElementById('cost-reference-notes');
   notes.className='cost-scope';
@@ -79,7 +92,7 @@
  const tokenReference=currentGroups&&data.token_reference?.schema==='math-gauge.local-token-reference/v1'&&
   data.token_reference.edition===data.benchmark_version?data.token_reference:null;
  const ns='http://www.w3.org/2000/svg',modes=['strict','partial','capability'];
- const tokenModels=tokenReference?data.models.flatMap(row=>{
+ const tokenModels=tokenReference?allModels.flatMap(row=>{
   const model=activeModels.get(row.model_id);
   if(!model||!tokenReference.models[row.model_id])return [];
   const scores=Object.fromEntries(modes.map(mode=>{
@@ -132,7 +145,7 @@
   costNote:['纵轴为当前版本成绩；未完成成绩显示已确认贡献并保留完整区间。虚线前沿只使用候选成本与该口径成绩均完整的数据。',
    'Scores use the current edition. Incomplete scores show confirmed contributions with their full intervals retained. The dashed frontier requires complete candidate costs and complete scores for the selected mode.']
  });
- if(data.benchmark_version==='1.4.0')Object.assign(labels,{
+ if(/^1\.4\.[01]$/.test(data.benchmark_version))Object.assign(labels,{
   subtitle:['API 等效价 · 美元','API-equivalent cost · USD'],
   scope:['开放证明成本计五道开放证明。其余题目成本包含原核心评测、五道替换证明及独立开放研究。每次有效作答计一次。进行中或用量待核时显示已知下限，尚无费用记录用横线表示。成本下限和无记录的项目排在有名次的项目之后。',
          'Open-proof cost covers the five open proofs. Other tasks include the core benchmark, the five replacement proofs and independent open research. Each effective attempt counts once. Active runs or unreconciled usage show a known lower bound. A dash marks no cost record. Lower bounds and missing costs appear after the ranked rows.'],
@@ -154,9 +167,15 @@
   pendingCost:['{count} 题进行中','{count} runs in progress']
  });
  if(currentGroups)Object.assign(labels,{
-  subtitle:['按 API 等效价折算（美元）。仅计采用作答，系统故障和其余重试不计。',
+  subtitle:data.benchmark_version==='1.4.1'?
+   ['按 API 等效价折算（美元）。本轮补测计入各次有效作答和续接的已记录用量。',
+    'API-equivalent prices in USD. Retests include recorded usage from effective attempts and continuations.']:
+   ['按 API 等效价折算（美元）。仅计采用作答，系统故障和其余重试不计。',
             'API-equivalent cost in USD for retained attempts. System failures and other retries are excluded.'],
-  scope:['每题只计一次采用作答。规定的 Lean 自查、采纳的中性续答和独立开放研究按轮计入。系统故障和其余重试的费用不计入。开放任务包括五道开放证明与独立开放研究三轮。定向任务包括书面证明、Lean 和辅助研究，费用沿用原基准并计入五道替换证明。费用齐全的分组才显示数值，两组齐全才显示总成本。',
+  scope:data.benchmark_version==='1.4.1'?
+   ['本轮补测累计旧有效尝试、本轮作答及续接用量。确证纯系统故障排除。缺失回执单列，估算按本版参考费率。',
+    'Retest totals include earlier effective attempts, this retest and continuations. Verified system failures are excluded. Missing receipts are flagged and estimates use this edition’s reference prices.']:
+   ['每题只计一次采用作答。规定的 Lean 自查、采纳的中性续答和独立开放研究按轮计入。系统故障和其余重试的费用不计入。开放任务包括五道开放证明与独立开放研究三轮。定向任务包括书面证明、Lean 和辅助研究，费用沿用原基准并计入五道替换证明。费用齐全的分组才显示数值，两组齐全才显示总成本。',
          'Each task contributes one retained attempt. Prescribed Lean self-checks, adopted neutral continuations and independent research are counted round by round. Costs of system failures and other retries are excluded. Open tasks include the five open proofs and all three independent-research rounds. Directed tasks include written proofs, Lean and assisted research, using the inherited baseline costs plus the five replacement proofs. Only complete groups show costs. Both groups must be complete to show the total.'],
   openTasks:['开放任务','Open tasks'],directedTasks:['定向任务','Directed tasks'],
   timeSubtitle:['横轴为全部 '+data.time_sample_count+' 个固定样本的平均耗时（分钟），纵轴为{score}。',
@@ -174,7 +193,7 @@
   tokenBoardTitle:['Token 用量参考','Token usage reference'],
   tokenBoardSubtitle:['输入含缓存，输出含推理。','Input includes cache and output includes reasoning.'],
   tokenBoardUnit:['百万 token','Million tokens'],tokenTotalShort:['总量','Total'],tokenSort:['Token 排序','Sort token usage'],
-  tokenBoardLowerBound:['≥ 表示已记录用量下限。','≥ marks a recorded usage lower bound.'],
+  tokenBoardLowerBound:['按已记录用量展示。≥ 标明用量缺口。','Shows recorded usage. ≥ marks a gap in usage.'],
   totalTokens:['总 token','Total tokens'],openTokens:['开放任务 token','Open-task tokens'],
   directedTokens:['定向任务 token','Directed-task tokens'],millions:['百万','millions'],
   tokenSubtitle:['横轴为{metric}（百万），纵轴为总榜 {score}。','X: {metric} (millions). Y: overall {score}.'],
@@ -183,6 +202,7 @@
   tokenInput:['输入','Input'],tokenOutput:['输出','Output'],tokenReasoning:['其中推理','Reasoning within output'],
   tokenCacheRead:['缓存读取','Cache read'],tokenCacheWrite:['缓存写入','Cache write'],
   tokenLowerBound:['已记录用量下限','Recorded usage lower bound'],
+  tokenRecordedTotal:['少量未返回的用量未计入。','A small amount of unreported usage is omitted.'],
   totalShort:['总成本','Total'],openShort:['开放','Open'],directedShort:['定向','Directed'],
   scopedCostSubtitle:['横轴为{metric}（美元），纵轴为总榜 {score}。',
                       'X: {metric} (USD). Y: overall {score}.'],
@@ -209,10 +229,7 @@
  const timeValue=(m,key)=>timeResource(m,key)?.seconds??null;
  const tokenResource=(m,key=scope)=>tokenReference?.models[m.model_id]?.[key];
  const tokenNumber=value=>value.toLocaleString(locale());
- const tokenText=(m,key=scope)=>{
-  const usage=tokenResource(m,key);
-  return usage?(usage.complete?'':'≥ ')+tokenNumber(usage.total_tokens):'—';
- };
+ const tokenText=(m,key=scope,millions=false)=>formatTokenUsage(tokenResource(m,key),locale(),millions);
  const tokenNote=m=>tokenReference?.notes[m.model_id]?.[lang];
  function tokenDetails(m){
   const usage=tokenResource(m);
@@ -224,7 +241,7 @@
    t('tokenCacheWrite')+' '+tokenNumber(usage.cache_write_input_tokens),
    t('tokenOutput')+' '+tokenNumber(usage.output_tokens),
    usage.reasoning_output_tokens==null?null:t('tokenReasoning')+' '+tokenNumber(usage.reasoning_output_tokens),
-   tokenNote(m)??(usage.complete?null:t('tokenLowerBound'))
+   usage.display_recorded_total?t('tokenRecordedTotal'):tokenNote(m)??(usage.complete?null:t('tokenLowerBound'))
   ].filter(Boolean).join('\n');
  }
  const timeText=(m,key)=>{
@@ -320,12 +337,11 @@
  }
  function tokenCell(model,key,metric){
   const usage=tokenResource(model,key),exact=tokenText(model,key);
-  const text=usage?(usage.complete?'':'≥ ')+(usage.total_tokens/1000000).toLocaleString(locale(),{maximumFractionDigits:2}):'—';
-  const cell=node('span',text,'cost-readout');
+  const cell=node('span',tokenText(model,key,true),'cost-readout');
   cell.dataset.costColumn='tokens-'+key;
   cell.toggleAttribute('data-cost-active',key===metric);
   cell.setAttribute('aria-label',t(tokenLabels[key])+' '+exact+' tokens');
-  if(usage)cell.title=exact+' tokens';
+  if(usage)cell.title=exact+' tokens'+(usage.display_recorded_total?'\n'+t('tokenRecordedTotal'):'');
   return cell;
  }
  function renderResourceBands(rows,metric){
@@ -355,6 +371,7 @@
    row.setAttribute('role','listitem');row.dataset.costModel=m.model_id;row.dataset.provider=m.logo.label;
    row.style.setProperty('--model-color',brand(m));row.style.setProperty('--model-ink',m.theme.ink||brand(m));
    const numbered=tokens?tokenResource(m,metric)?.complete:amount(cost)!=null;
+   if(index===0&&numbered)row.classList.add('rank-leader');
    identity.append(node('span',numbered?String(index+1):'—','cost-rank'),icon(m),link(m));
    const bands=node('div',null,'metric-bars');
    for(const key of scopes){
@@ -405,6 +422,7 @@
   board.replaceChildren(header);
   rows.forEach(({model:m,cost},index)=>{
    const row=node('div',null,'cost-row');
+   if(index===0&&cost?.total_usd!=null)row.classList.add('rank-leader');
    row.setAttribute('role','listitem');row.dataset.costModel=m.model_id;row.style.setProperty('--cost-brand',brand(m));
    const identity=node('div',null,'cost-identity');
    identity.append(node('span',cost?.total_usd==null?'—':String(index+1),'cost-rank'),icon(m),link(m));
@@ -425,6 +443,7 @@
   const maximum=Math.max(1,...ranked.map(m=>m.total_usd));board.replaceChildren();
   ranked.forEach((m,index)=>{
    const row=node('div',null,'cost-row '+m.status);row.setAttribute('role','listitem');row.dataset.costModel=m.model_id;row.style.setProperty('--cost-brand',brand(m));
+   if(index===0)row.classList.add('rank-leader');
    const identity=node('div',null,'cost-identity');identity.append(node('span',String(index+1),'cost-rank'),icon(m),link(m));
    const track=node('div',null,'cost-track');track.setAttribute('aria-hidden','true');const fill=node('div',null,'cost-fill');fill.style.width=(m.total_usd===0?0:Math.max(.25,m.total_usd/maximum*100))+'%';fill.hidden=m.total_usd===0;track.append(fill);
    const readout=node('span',costText(m),'cost-readout');if(m.estimate_range_usd)readout.title=t('range')+' '+m.estimate_range_usd.map(money).join('–');
@@ -463,7 +482,7 @@
    axis==='cost'?amount(costResource(m,scope)):timeValue(m,scope);
   const divisor={cost:1,time:60,tokens:1000000}[axis];
   const axisValue=m=>resource(m)/divisor;
-  const rows=(axis==='tokens'?tokenModels:data.models).filter(m=>resource(m)!=null);
+  const rows=(axis==='tokens'?tokenModels:data.models).filter(m=>window.MG?.modelVisible?.(m.model_id)!==false&&resource(m)!=null);
   if(usageNotes){
    usageNotes.hidden=axis!=='tokens';
    usageNotes.replaceChildren(...(axis==='tokens'?[node('p',t('tokenNote')),
@@ -489,7 +508,9 @@
   const axisName=currentGroups?t(axisLabels[axis][scope])+' / '+t(unit):t(axis==='cost'?'costAxis':'timeAxis');
   plot.append(svg('text',{x:left,y:17,class:'cost-axis-title'},({capability:'MC',partial:'RMC',strict:'SMC'})[mode]+' / 100 · '+domain.lower+'–100'),svg('text',{x:(left+right)/2,y:H-27,'text-anchor':'middle',class:'cost-axis-title'},axisName));
   const frontierIds=axis==='tokens'?tokenFrontier(rows,tokenReference.models,scope,mode):
-   (scope==='total'?data.frontiers:data.group_frontiers?.[scope])?.[mode]?.[axis]??[];
+   window.MG?.filterEnabled?measuredFrontier(rows,mode,m=>
+    axis==='time'||costResource(m,scope)?.status==='observed'?resource(m):null):
+    (scope==='total'?data.frontiers:data.group_frontiers?.[scope])?.[mode]?.[axis]??[];
   const frontier=new Set(frontierIds),byId=Object.fromEntries(rows.map(m=>[m.model_id,m]));
   const fp=frontierIds.filter(id=>byId[id]).map(id=>byId[id]);
   const connectorLayer=svg('g',{class:'cost-connectors','aria-hidden':'true'}),pointLayer=svg('g'),labelLayer=svg('g');
@@ -620,6 +641,7 @@
  }
 
  function render(){
+  data.models=allModels.filter(model=>window.MG?.modelVisible?.(model.model_id)!==false);
   const params=new URLSearchParams(location.search);lang=params.get('lang')==='en'?'en':'zh';
   const requestedAxis=params.get('cost-axis');
   axis=requestedAxis==='tokens'&&tokenReference?'tokens':requestedAxis==='time'?'time':'cost';
@@ -676,7 +698,8 @@
   }
   const referenceNotes=boardMode==='tokens'?
    [{text:t('tokenBoardLowerBound')},...Object.entries(tokenReference.notes).filter(([id])=>data.models.some(m=>m.model_id===id))
-    .map(([model_id,note])=>({model_id,text:note[lang]}))]:
+    .map(([model_id,note])=>({model_id,text:scopes.some(key=>tokenReference.models[model_id]?.[key]?.display_recorded_total)
+     ?t('tokenRecordedTotal'):note[lang]}))]:
    costNoteRows(data.models,lang,compactCosts);
   let notes=document.getElementById('cost-reference-notes');
   if(referenceNotes.length||compactCosts){

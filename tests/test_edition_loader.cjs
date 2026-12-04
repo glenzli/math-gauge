@@ -42,9 +42,10 @@ function fixture(options={}){
       if(options.payloadError){child.onerror();return}
       const selected=new URL(location.href).searchParams.get('edition')||config.latest;
       const expected=config.versions[selected];
-      const envelope={schema:'math-gauge.edition-page-data/v1',edition:selected,page:config.page,
-       data:{schema:'SYNTHETIC edition data',benchmark_version:selected,marker:selected},
-       supplemental:{'cost-reference-data':{marker:selected}}};
+      const source=expected.source||selected;
+      const envelope={schema:'math-gauge.edition-page-data/v1',edition:source,page:config.page,
+       data:{schema:'SYNTHETIC edition data',benchmark_version:source,marker:source},
+       supplemental:{'cost-reference-data':{marker:source}}};
       if(options.envelope)options.envelope(envelope);
       if(!options.missingRegistration){
        context.window.MGEditionData(options.wrongKey?'f'.repeat(64):expected.key,envelope);
@@ -113,6 +114,39 @@ test('absent edition selects latest and version navigation keeps unrelated query
  assert.equal(next.searchParams.get('edition'),'1.0.0');assert.equal(next.searchParams.get('lang'),'en');
  assert.equal(next.searchParams.get('sort-written'),'strict');assert.equal(next.searchParams.get('show-overall'),'mc');
  assert.equal(next.searchParams.get('view-overall'),'table');assert.equal(next.hash,'#category-leaderboards');
+});
+
+function inheritedEdition(config){
+ config.latest='1.1.1';
+ config.versions['1.1.1']={...config.versions['1.1.0'],source:'1.1.0',
+  label:{zh:'1.1.1',en:'1.1.1'},status:{zh:'继承 1.1.0',en:'Inherited 1.1.0'}};
+}
+
+test('an inherited edition renders its bound archive under the selected edition identity',async()=>{
+ const f=fixture({page:'index.html',url:'https://example.test/nested/gauge/index.html?lang=en',configure:inheritedEdition});
+ assert.equal(await f.ready,true);
+ assert.equal(f.version.textContent,'1.1.1');
+ assert.equal(f.status.textContent,'Inherited 1.1.0');
+ assert.equal(f.window.MGEdition.selected,'1.1.1');
+ assert.equal(f.window.MGEdition.source,'1.1.0');
+ assert.equal(f.controllers[0].data.benchmark_version,'1.1.0');
+ assert.equal(f.newOnly.hidden,false);
+ assert.match(f.requests[0].src,/payload-current\.js$/);
+});
+
+test('inheritance rejects a mismatched source declaration or registration',async()=>{
+ const mismatched=fixture({page:'index.html',url:'https://example.test/nested/gauge/index.html',configure:config=>{
+  inheritedEdition(config);
+  config.versions['1.1.1'].payload='assets/payload-old.js';
+ }});
+ assert.equal(await mismatched.ready,false);
+ assert.equal(mismatched.html.getAttribute('data-edition-error'),'invalid-config');
+ assert.equal(mismatched.requests.length,0);
+ const wrongIdentity=fixture({page:'index.html',url:'https://example.test/nested/gauge/index.html',configure:inheritedEdition,
+  envelope:e=>{e.edition='1.1.1';e.data.benchmark_version='1.1.1'}});
+ assert.equal(await wrongIdentity.ready,false);
+ assert.equal(wrongIdentity.html.getAttribute('data-edition-error'),'payload-identity');
+ assert.equal(wrongIdentity.controllers.length,0);
 });
 
 test('file viewing loads the same inert register-script data without requiring fetch',async()=>{

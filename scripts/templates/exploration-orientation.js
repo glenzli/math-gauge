@@ -113,15 +113,17 @@
    extras.querySelector('.eo-support')?.remove();
    extras.append(review);
   }
-  let expressionLang;
+  let expressionKey;
   project.renderExtras=({models,lang,source})=>{
    if(stylePanel)styleView.render(doc,stylePanel,style,{models,lang});
    if(expression){
     const showExpression=proof.combined||source==='proofs';
     expression.hidden=!showExpression;
-    if(showExpression&&expressionLang!==lang){
-     styleView.renderProofExpression(doc,expression,style.actions,proofModels,lang);
-     expressionLang=lang;
+    const visible=proofModels.filter(model=>win.MG?.modelVisible?.(model.id)!==false);
+    const key=lang+'|'+visible.map(model=>model.id).join(',');
+    if(showExpression&&expressionKey!==key){
+     styleView.renderProofExpression(doc,expression,style.actions,visible,lang);
+     expressionKey=key;
     }
     review.hidden=!proof.combined&&source!=='research';
    }

@@ -3,6 +3,7 @@
  'use strict';
  const scopes=['total','open','directed'], legs=['uncached_input_tokens','cached_input_tokens','cache_write_input_tokens','output_tokens'];
  const costs=(row,scope)=>scope==='total'?row:row.cost_breakdown?.[scope];
+ const tokenPrefix=usage=>usage.complete||usage.display_recorded_total?'':'≥ ';
  function comparisonPoint(row,usage,scope){
   const tokens=usage?.[scope],charge=costs(row,scope);
   if(!(tokens?.total_tokens>0&&charge?.total_usd>0))return null;
@@ -20,17 +21,18 @@
   return {open:values[0],directed:values[1],share:values[0]/(values[0]+values[1]),
    partial:metric==='cost'?charge.some(c=>c.status!=='observed'):!openUsage.complete||!directedUsage.complete};
  }
- if(typeof module!=='undefined'&&module.exports)module.exports={comparisonPoint,distribution};
+ if(typeof module!=='undefined'&&module.exports)module.exports={comparisonPoint,distribution,tokenPrefix};
  if(typeof document==='undefined')return;
  const source=document.getElementById('cost-reference-data'),anchor=document.getElementById('cost-frontier');
  if(!source||!anchor)return;
  const cost=JSON.parse(source.textContent),usage=cost.token_reference?.models,comparison=cost.resource_comparison;
- if(cost.benchmark_version!=='1.4.0'||!usage||comparison?.schema!=='math-gauge.local-resource-comparison/v1')return;
+ if(!/^1\.4\.[01]$/.test(cost.benchmark_version)||!usage||comparison?.schema!=='math-gauge.local-resource-comparison/v1')return;
  const settled=new Set((window.MG?.d.models??[]).filter(model=>model.ranking_complete===true).map(model=>model.id));
- const rows=cost.models.filter(row=>settled.has(row.model_id)&&usage[row.model_id]&&comparison.models[row.model_id]&&
+ const allRows=cost.models.filter(row=>settled.has(row.model_id)&&usage[row.model_id]&&comparison.models[row.model_id]&&
   row.presentation_eligibility?.ranked!==false);
- if(!rows.length)return;
- const byId=new Map(rows.map(row=>[row.model_id,row]));
+ if(!allRows.length)return;
+ let rows=allRows;
+ const byId=new Map(allRows.map(row=>[row.model_id,row]));
  const wording={
   chart:['用量与参考成本','Token use and reference cost'],
   chartHint:['同一条斜线表示相同的每百万 Token 参考成本。选择模型可查看采用的费率和费用拆分。',
@@ -47,7 +49,9 @@
   dollars:['参考成本／美元 · 对数刻度','Reference cost / USD · log scale'],
   usdPerMillion:['美元／百万 token','USD / million tokens'],
   avgPrice:['本次每百万 token 参考成本','Reference cost per million used'],
-  quoted:['采用费率','Retained tariffs'],charged:['分项参考费用','Reference charges'],
+  quoted:['采用费率','Retained tariffs'],charged:['分项费用','Reference charges'],
+  billingItem:['计费项','Billing component'],baseTariff:['基础费率','Base rate'],
+  longContextTariff:['长上下文','Long context'],recordedTariff:['回执费率','Rate from receipts'],
   matched:['同为 3 小时的单题比较','Matched three-hour proofs'],
   matchedHint:['仅比较采用的证明作答。中位数取用量回执齐全的样本，严格通过单列本组已评结果。',
     'Uses the adopted proof attempts. Medians use complete usage receipts. Strict passes use the reviewed results for each group.'],
@@ -58,7 +62,7 @@
   noModel:['选择模型','Select model'],scope:['资源范围','Resource scope'],
   metric:['消耗指标','Resource measure'],shareLegend:['＊ 含用量缺口或参考费用估算，份额按图中所选口径计算。',
     '* Includes missing usage or an estimated reference cost. Shares use the selected measure.'],
-  pointNotes:['≥ 为已记录用量下限，≈ 为估算的参考成本。','≥ marks recorded usage lower bounds; ≈ marks estimated reference costs.'],
+  pointNotes:['按已记录用量绘图。≥ 标明用量缺口，≈ 标明参考成本估算。','Plots recorded usage. ≥ marks a gap in usage; ≈ marks an estimated reference cost.'],
   splitUnknown:['已核实的费率如表。现有账本无法复算分项费用。','Retained rates are shown. The available ledger does not reconcile a cost by component.'],
   mix:['同一构成的每百万 token 参考价','Reference price per million at the same mix'],
   mixHint:['使用 Luna 6 Max 的整套用量构成。只比较适用费率齐全的单一计价口径。',
@@ -66,7 +70,7 @@
   uncached_input_tokens:['普通输入','Uncached input'],cached_input_tokens:['缓存读取','Cache read'],
   cache_write_input_tokens:['缓存写入','Cache write'],output_tokens:['输出（含推理）','Output (incl. reasoning)']
  };
- let language,scope='total',metric='output',selected=byId.has(comparison.reference_mix.id)?comparison.reference_mix.id:rows[0].model_id;
+ let language,renderKey,scope='total',metric='output',selected=byId.has(comparison.reference_mix.id)?comparison.reference_mix.id:rows[0].model_id;
  const t=key=>wording[key][language==='en'?1:0];
  const format=(value,fraction=0)=>value.toLocaleString(language==='en'?'en-US':'zh-CN',{maximumFractionDigits:fraction});
  const money=value=>'$'+format(value,value<1?4:2);
@@ -105,10 +109,11 @@
  #cost-frontier .panel-head{flex-wrap:wrap;gap:8px}
  .resource-chart-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px}
  .resource-comparison .panel-head{flex-wrap:wrap;gap:10px}
- .resource-comparison .resource-body{padding:0 24px 16px}
- .resource-comparison .resource-cost-layout{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(270px,1fr);gap:20px;align-items:start}
- .resource-comparison .resource-scatter{margin:0;overflow:auto;color:var(--muted)}
- .resource-comparison .resource-scatter svg{display:block;width:100%;height:auto;min-width:380px}
+ .resource-comparison .resource-body{padding:0 var(--panel-gutter,24px) var(--panel-spacing,16px)}
+ .resource-comparison .resource-cost-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:var(--panel-spacing,16px)}
+ .resource-comparison .resource-plot-card{display:flex;flex-direction:column;min-width:0}
+ .resource-comparison .resource-scatter{position:relative;flex:1;min-height:295px;color:var(--muted)}
+ .resource-comparison .resource-scatter svg{position:absolute;inset:0;display:block;width:100%;height:100%}
  .resource-comparison .resource-axis{font:11px var(--sans,system-ui);fill:var(--muted)}
  .resource-comparison .resource-isoline{stroke:#9ca9bd;stroke-width:1;stroke-dasharray:4 4}
  .resource-comparison .resource-grid{stroke:var(--line,#e6eaf2);stroke-width:1}
@@ -116,11 +121,11 @@
  .resource-comparison .resource-dot.partial{fill:var(--paper,#fff);stroke:var(--resource-color);stroke-dasharray:3 2}
  .resource-comparison .resource-dot:focus-visible,.resource-comparison .resource-dot[aria-pressed=true]{stroke:var(--ink);stroke-width:3;outline:none;r:8}
  .resource-comparison .resource-dot-label{fill:var(--ink);font-size:12px;stroke:var(--paper,#fff);stroke-width:3;paint-order:stroke;pointer-events:none}
- .resource-comparison .resource-detail{min-width:0;border:1px solid var(--line,#e6eaf2);border-radius:9px;padding:12px 14px}
+ .resource-comparison :is(.resource-detail,.resource-plot-card){min-width:0;border:1px solid var(--line);border-radius:9px;padding:12px 14px}
  .resource-comparison select{font:inherit;border:1px solid var(--line,#e6eaf2);border-radius:6px;padding:4px 8px;background:var(--paper,#fff);color:var(--ink);max-width:100%}
  .resource-comparison .resource-pick{width:100%;font-weight:650}
  .resource-comparison .resource-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
- .resource-comparison .resource-summary div{min-width:0}
+ .resource-comparison .resource-summary div{display:flex;flex-direction:column;justify-content:space-between;min-width:0}
  .resource-comparison dt,.resource-comparison .resource-hint{font-size:11px;color:var(--muted);line-height:1.55}
  .resource-comparison dd{margin:2px 0;font-weight:650;font-variant-numeric:tabular-nums}
  .resource-comparison .resource-table-wrap{overflow:auto;max-width:100%}
@@ -129,28 +134,35 @@
  .resource-comparison th:first-child{text-align:left}
  .resource-comparison thead th{color:var(--muted);font-weight:600;white-space:normal}
  .resource-comparison .resource-tariff{min-width:50px}
+ .resource-comparison .resource-tariff-heading small{display:block;color:var(--muted);font-size:10px;font-weight:400}
  .resource-comparison .resource-mix{font-size:12px;margin:12px 0 0}
  .resource-comparison .resource-hint{margin:6px 0}
- .resource-comparison .resource-task-layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(305px,1fr);gap:20px;align-items:start}
+ .resource-comparison .resource-task-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--panel-spacing,16px)}
  .resource-comparison .resource-legend{display:flex;gap:18px;margin:0 0 8px;font-size:12px;color:var(--muted)}
  .resource-comparison .resource-legend span{display:flex;align-items:center;gap:6px}
  .resource-comparison .resource-legend i{width:10px;height:10px;border-radius:2px}
- .resource-comparison .resource-open{background:#465fbd}
- .resource-comparison .resource-directed{background:#c3cde7}
- .resource-comparison .resource-bar-row{display:grid;grid-template-columns:minmax(130px,1fr) minmax(74px,1.1fr) 63px;align-items:center;gap:8px;width:100%;min-height:31px;padding:3px 4px;border:0;border-bottom:1px solid var(--line,#e6eaf2);color:var(--ink);background:transparent;font:inherit;text-align:left;cursor:pointer}
- .resource-comparison .resource-bar-row:hover,.resource-comparison .resource-bar-row[aria-pressed=true]{background:var(--accent-soft,#eef2ff)}
- .resource-comparison .resource-bar-row:focus-visible{outline:2px solid #5572df;outline-offset:1px}
- .resource-comparison .resource-model-name{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px}
- .resource-comparison .resource-model-name img{width:16px;height:16px;object-fit:contain;flex:none}
- .resource-comparison .resource-bar{display:flex;height:11px;border-radius:2px;overflow:hidden}
- .resource-comparison .resource-share{font:500 11px var(--mono,monospace);text-align:right}
+ .resource-comparison .resource-open{background:#5267b4}
+ .resource-comparison .resource-directed{background:#c8d2eb}
+ .resource-allocation-scroll{overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
+ .resource-allocation-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+ .resource-allocation-plot{display:grid;grid-template-columns:34px minmax(0,1fr);min-width:calc(34px + var(--column-count) * 44px);--bar-height:120px;--share-height:22px}
+ .resource-allocation-axis{display:flex;flex-direction:column;justify-content:space-between;height:calc(var(--bar-height) + 11px);margin-top:calc(var(--share-height) - 5px);color:var(--muted);font:10px var(--mono,monospace)}
+ .resource-allocation-columns{position:relative;display:grid;grid-template-columns:repeat(var(--column-count),minmax(0,1fr))}
+ .resource-allocation-columns::before{content:"";position:absolute;inset-inline:0;top:var(--share-height);height:var(--bar-height);pointer-events:none;background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 50%;border-bottom:1px solid var(--line)}
+ .resource-comparison .resource-column{position:relative;display:grid;grid-template-rows:var(--share-height) var(--bar-height) minmax(46px,auto);justify-items:center;min-width:0;padding:0 1px;border:0;border-radius:6px;color:var(--ink);background:transparent;font:inherit;cursor:pointer}
+ .resource-comparison .resource-column:hover,.resource-comparison .resource-column[aria-pressed=true]{background:var(--accent-soft)}
+ .resource-comparison .resource-column:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+ .resource-comparison .resource-bar{display:flex;flex-direction:column;align-self:stretch;width:clamp(17px,46%,30px);border-radius:2px 2px 0 0;overflow:hidden}
+ .resource-comparison .resource-share{font:500 10px var(--mono,monospace);align-self:center;white-space:nowrap}
+ .resource-comparison .resource-column-label{display:grid;align-content:start;gap:2px;padding-block:6px 3px;font-size:9px;line-height:1.15;letter-spacing:-.02em;white-space:nowrap}
+ .resource-comparison .resource-column-label small{color:var(--muted);font:9px var(--mono,monospace)}
  .resource-comparison h3{font-size:14px;margin:0 0 5px}
- @media(max-width:850px){.resource-comparison .resource-cost-layout,.resource-comparison .resource-task-layout{grid-template-columns:1fr}}
- @media(max-width:600px){.resource-comparison .resource-body{padding-inline:14px}.resource-comparison .resource-model-name{font-size:11px}.resource-comparison .resource-bar-row{grid-template-columns:minmax(108px,1fr) minmax(45px,.8fr) 53px}}
+ @media(max-width:820px){.resource-comparison .resource-cost-layout{grid-template-columns:1fr}}
+ @media(max-width:520px){.resource-comparison :is(.resource-detail,.resource-plot-card){padding-inline:10px}.resource-comparison .resource-scatter{min-height:245px}.resource-allocation-plot{--bar-height:104px}}
  `;
  spending.element.before(styles);
  const chart=make('div',null,'resource-scatter'),detail=make('div',null,'resource-detail'),plotNote=make('p',null,'resource-hint');
- const pricingLayout=make('div',null,'resource-cost-layout'),plotColumn=make('div');
+ const pricingLayout=make('div',null,'resource-cost-layout'),plotColumn=make('div',null,'resource-plot-card');
  plotColumn.append(chart,plotNote);pricingLayout.append(plotColumn,detail);spending.body.append(pricingLayout);
  const scopeButtons=make('div',null,'segmented cost-buttons');
  const metricButtons=make('div',null,'segmented cost-buttons');
@@ -159,12 +171,9 @@
  const taskLayout=make('div',null,'resource-task-layout'),bars=make('div'),matched=make('div',null,'resource-detail');
  taskLayout.append(bars,matched);allocation.body.append(taskLayout);
  const picker=make('select',null,'resource-pick');
- for(const row of rows){
-  const option=make('option',row.label);option.value=row.model_id;picker.append(option);
- }
  picker.addEventListener('change',()=>choose(picker.value));
  const detailBody=make('div');detail.append(picker,detailBody);
- let label, positions;
+ let label, positions,plotWidth,plotSize;
 
  function buttons(parent,keys,active,onSelect,labelKey){
   parent.setAttribute('aria-label',t(labelKey));
@@ -183,7 +192,7 @@
    ticks:Array.from({length:max-min+1},(_,i)=>10**(min+i))};
  }
  function pointLabel(row,point){
-  return row.label+' · '+(point.complete?'':'≥ ')+format(point.millionTokens,2)+' M tokens · '+
+  return row.label+' · '+tokenPrefix(usage[row.model_id][scope])+format(point.millionTokens,2)+' M tokens · '+
    (point.estimated?'≈ ':'')+money(point.dollars)+(point.unit==null?'':' · '+money(point.unit)+' / M tokens');
  }
  function annotation(){
@@ -191,12 +200,16 @@
   const point=positions.get(selected);
   label.textContent=point?byId.get(selected).label:'';
   if(point){
-   label.setAttribute('x',String(point.x+(point.x>540?-11:11)));
+   const left=point.x+label.getComputedTextLength()+14>plotWidth;
+   label.setAttribute('x',String(point.x+(left?-11:11)));
    label.setAttribute('y',String(point.y+(point.y<34?17:-10)));
-   label.setAttribute('text-anchor',point.x>540?'end':'start');
+   label.setAttribute('text-anchor',left?'end':'start');
   }
  }
  function plot(){
+  const focusedPoint=chart.contains(document.activeElement)?document.activeElement.dataset.resourcePoint:null;
+  const W=chart.clientWidth||550,H=chart.clientHeight||295;
+  plotWidth=W;plotSize=W+'x'+H;
   positions=new Map();label=null;
   const points=rows.flatMap(row=>{
    const point=comparisonPoint(row,usage[row.model_id],scope);
@@ -204,7 +217,7 @@
   });
   chart.replaceChildren();plotNote.textContent=t('pointNotes');
   if(!points.length){chart.append(make('p',t('none'),'resource-hint'));return}
-  const L=58,R=690,T=29,B=316,W=718,H=368;
+  const L=44,R=W-21,T=25,B=H-39;
   const x=logScale(points.map(p=>p.point.dollars),L,R),y=logScale(points.map(p=>p.point.millionTokens),B,T);
   const layer=svg('svg',{viewBox:'0 0 '+W+' '+H,role:'group','aria-label':t('chart')});
   chart.append(layer);
@@ -238,6 +251,7 @@
     if(['Enter',' '].includes(event.key)){event.preventDefault();choose(id)}
    });
    layer.append(marker);
+   if(focusedPoint===id)marker.focus({preventScroll:true});
   }
   label=svg('text',{class:'resource-dot-label'});layer.append(label);annotation();
  }
@@ -256,32 +270,42 @@
   const wrapper=make('div',null,'resource-table-wrap');wrapper.append(element);return wrapper;
  }
  function priceDetails(){
+  picker.hidden=!selected;
+  if(!selected){detailBody.replaceChildren();return}
   const row=byId.get(selected),record=comparison.models[selected],tokens=usage[selected][scope],charge=costs(row,scope);
   const point=comparisonPoint(row,usage[selected],scope),breakdown=record.cost_components[scope];
   picker.value=selected;picker.setAttribute('aria-label',t('noModel'));
   const numbers=make('dl',null,'resource-summary');
   for(const [key,value] of [
-   ['tokens',(tokens.complete?'':'≥ ')+number(tokens.total_tokens)],
+   ['tokens',tokenPrefix(tokens)+number(tokens.total_tokens)],
    ['cost',charge?.total_usd==null?'—':(charge.status==='estimated'?'≈ ':'')+money(charge.total_usd)],
    ['avgPrice',point?.unit==null?'—':(point.estimated?'≈ ':'')+money(point.unit)]
   ]){
    const cell=make('div');cell.append(make('dt',t(key)),make('dd',value));numbers.append(cell);
   }
+  const conditions={'Standard base':'baseTariff','long-context':'longContextTariff',
+   '1.4 recorded-usage tariff':'recordedTariff'};
   const tariffs=record.tariffs.map(card=>{
-   const label=make(card.link?'a':'span',card.label,'resource-tariff');
+   const [name,basis]=card.label.split(' · ',2);
+   const modelName=name.replace(/\s+(?:official reference|Standard(?: API| \(short context\))?)$/i,'');
+   const label=make(card.link?'a':'span',modelName,'resource-tariff');
    if(card.link){label.href=card.link;label.target='_blank';label.rel='noopener noreferrer'}
-   return label;
+   const condition=record.tariffs.length>1&&conditions[basis];
+   if(!condition)return label;
+   const heading=make('span',null,'resource-tariff-heading');
+   heading.append(label,make('small',t(condition)));
+   return heading;
   });
   const displayedLegs=legs.filter(key=>key!=='cache_write_input_tokens'||usage[selected].total[key]>0);
   const values=displayedLegs.map(key=>[t(key),...record.tariffs.map(card=>card.rates[key]==null?'—':money(card.rates[key])),
    ...(breakdown?[money(breakdown[key])]:[])]);
   detailBody.replaceChildren(numbers,make('p',t('quoted')+' · '+t('usdPerMillion'),'resource-hint'),
-   table(['',...tariffs,...(breakdown?[t('charged')]:[])],values));
+   table([t('billingItem'),...tariffs,...(breakdown?[t('charged')]:[])],values));
   if(!breakdown)detailBody.append(make('p',t('splitUnknown'),'resource-hint'));
   if(record.same_mix_usd_per_million!=null){
    const price=make('p',null,'resource-mix');
    price.append(t('mix')+' ',make('strong',money(record.same_mix_usd_per_million)));price.title=t('mixHint');
-   detailBody.append(price,make('p',t('mixHint'),'resource-hint'));
+   detailBody.append(price);
   }
  }
  function taskBars(){
@@ -295,26 +319,39 @@
   }).sort((a,b)=>b.data.share-a.data.share||a.row.label.localeCompare(b.row.label));
   bars.replaceChildren(legend);
   if(!matches.length){bars.append(make('p',t('noShares'),'resource-hint'));return}
+  const scroll=make('div',null,'resource-allocation-scroll');scroll.tabIndex=0;scroll.setAttribute('role','region');
+  scroll.setAttribute('aria-label',t('allocation'));
+  const group=make('div',null,'resource-allocation-plot'),axis=make('div',null,'resource-allocation-axis');
+  group.style.setProperty('--column-count',matches.length);
+  axis.setAttribute('aria-hidden','true');axis.append(...['100%','50%','0%'].map(tick=>make('span',tick)));
+  const columns=make('div',null,'resource-allocation-columns');group.append(axis,columns);scroll.append(group);bars.append(scroll);
   for(const {row,data} of matches){
-   const id=row.model_id,button=make('button',null,'resource-bar-row');
+   const id=row.model_id,button=make('button',null,'resource-column');
    button.type='button';button.dataset.resourceAllocation=id;
-   const name=make('span',null,'resource-model-name'),img=make('img');
-   img.src=row.logo.data_url;img.alt='';name.append(img,make('span',row.label));
+   const effort=row.label.match(/\s+\(([^)]+)\)$|\s+(Max)$/i);
+   const compact=row.label.slice(0,effort?.index??row.label.length).replace(/^Claude /,'')
+    .replace(/ (?:Hydrogen|Flash|Pro)$/,'');
+   const version=compact.match(/\s+(v?\d+(?:\.\d+)*)$/i);
+   const name=make('span',null,'resource-column-label');
+   name.append(make('span',compact.slice(0,version?.index??compact.length)));
+   if(version)name.append(make('span',version[1]));
+   if(effort)name.append(make('small',(effort[1]??effort[2]).toLowerCase()));
    const track=make('span',null,'resource-bar'),open=make('span',null,'resource-open'),directed=make('span',null,'resource-directed');
-   open.style.width=(data.share*100)+'%';directed.style.width=((1-data.share)*100)+'%';
-   track.setAttribute('aria-hidden','true');track.append(open,directed);
+   open.style.height=(data.share*100)+'%';directed.style.height=((1-data.share)*100)+'%';
+   track.setAttribute('aria-hidden','true');track.append(directed,open);
    const percent=format(data.share*100,1)+'%',rest=format((1-data.share)*100,1)+'%';
    const show=metric==='cost'?money:number;
    const explanation=row.label+' · '+t('open')+' '+percent+' ('+show(data.open)+') · '+
     t('directed')+' '+rest+' ('+show(data.directed)+')'+(data.partial?' ＊':'');
    button.setAttribute('aria-label',explanation);button.title=explanation;
-   button.append(name,track,make('span',percent+(data.partial?'＊':''),'resource-share'));
+   button.append(make('span',percent+(data.partial?'*':''),'resource-share'),track,name);
    button.setAttribute('aria-pressed',String(id===selected));
-   button.addEventListener('click',()=>choose(id));bars.append(button);
+   button.addEventListener('click',()=>choose(id));columns.append(button);
   }
   if(matches.some(({data})=>data.partial))bars.append(make('p',t('shareLegend'),'resource-hint'));
  }
  function proofDetails(){
+  if(!selected){matched.replaceChildren();return}
   const record=comparison.models[selected].matched_proofs;
   const values=['open','directed'].map(key=>{
    const group=record[key];
@@ -337,7 +374,14 @@
  }
  function render(){
   const next=window.MG?.state.lang==='en'?'en':'zh';
-  if(next===language)return;
+  const visible=allRows.filter(row=>window.MG?.modelVisible?.(row.model_id)!==false);
+  const key=next+'|'+visible.map(row=>row.model_id).join(',');
+  if(key===renderKey)return;
+  renderKey=key;rows=visible;
+  if(!rows.some(row=>row.model_id===selected))selected=rows[0]?.model_id??null;
+  picker.replaceChildren(...rows.map(row=>{
+   const option=make('option',row.label);option.value=row.model_id;return option;
+  }));
   language=next;
   comparisonNav.setAttribute('aria-label',t('chartsNav'));
   spendingLink.textContent=t('chart');allocationLink.textContent=t('allocationLink');
@@ -348,6 +392,9 @@
   plot();priceDetails();taskBars();proofDetails();
  }
  render();
+ if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{
+  if(chart.clientWidth&&chart.clientHeight&&plotSize!==chart.clientWidth+'x'+chart.clientHeight)plot();
+ }).observe(chart);
  const requestedPanel=[spending.element,allocation.element].find(element=>window.location.hash==='#'+element.id);
  if(requestedPanel)window.requestAnimationFrame(()=>{
   if(window.location.hash==='#'+requestedPanel.id)requestedPanel.scrollIntoView();

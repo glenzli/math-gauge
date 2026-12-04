@@ -3,9 +3,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../scripts/templates/results-core.js'),'utf8');
-function runtime(){
- const data={score_modes:['capability','partial','strict'],default_score_mode:'partial',
-  default_attempt_condition:'nonlogical_retry_3',display_score_modes:[]};
+function runtime(overrides={}){
+ const data={benchmark_version:'1.3.0',score_modes:['capability','partial','strict'],default_score_mode:'partial',
+  default_attempt_condition:'nonlogical_retry_3',display_score_modes:[],...overrides};
  const window={},document={getElementById:()=>({textContent:JSON.stringify(data)})};
  vm.runInNewContext(source,{window,document,location:{search:''},URLSearchParams});
  return window.MG;
@@ -32,4 +32,15 @@ test('undeclared model order falls back to ID; unsettled points do not share a p
  assert.deepEqual([b,a].sort(compareModelOrder).map(m=>m.id),['a','b']);
  assert.deepEqual(Array.from(rankedScores([pending,b,a]), row=>[row.model.id,row.place]),
   [['a',1],['b',1],['pending',3]]);
+});
+test('the local retest preview shows a selected configuration with a pending neutral revision',()=>{
+ const settled={...m('sol-6.2-max',9000,9000,9000,0),label:'Sol 6.2 (max)',ranking_complete:true};
+ const kimi={...m('kimi-3.1-pro-max',6526,5800,3566,1),label:'Kimi 3.1 Pro (max)',ranking_complete:false,
+  evaluation_progress:{nonlogical_retry_3:{pending_neutral_revisions:1}}};
+ const unreviewed={...m('unreviewed',null,null,null,2),label:'Unreviewed',ranking_complete:false};
+ const data={benchmark_version:'1.4.1',models:[settled,kimi,unreviewed]};
+ const visible=options=>Array.from(runtime({...data,...options}).filterModels,model=>model.id);
+ assert.deepEqual(visible({edition_status:'private-local-preview'}),[settled.id,kimi.id]);
+ assert.deepEqual(visible({edition_status:'published'}),[settled.id]);
+ assert.deepEqual(visible({benchmark_version:'1.4.0',edition_status:'private-local-preview'}),[settled.id]);
 });

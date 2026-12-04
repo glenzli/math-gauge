@@ -1,0 +1,32 @@
+{
+  "schema": "math-gauge.assessment-execution-policy/v1",
+  "edition": "1.4.1",
+  "score_source_edition": "1.4.0",
+  "scope": "prospectively_frozen_selected_retests",
+  "task_timeout": {
+    "max_effective_attempts": 2,
+    "retry_trigger": "first_effective_attempt_reaches_answer_deadline_without_final",
+    "retry_context": "same_frozen_inputs_and_parent_new_attempt",
+    "final_attempt_at_deadline": "collection_window"
+  },
+  "output_budget": {
+    "continuations_per_effective_attempt": 1,
+    "continuation_trigger": "verified_single_generation_output_limit_with_formal_budget_remaining",
+    "context": "same_attempt",
+    "budget": "predeclared_reserve_within_formal_total",
+    "reset_answer_deadline": false,
+    "formal_total_exhausted": "collection_window",
+    "native_continuations_and_physical_requests_recorded": true
+  },
+  "collection_window": {
+    "seconds": 900,
+    "max_per_slot": 1,
+    "context": "same_effective_attempt",
+    "final_within_window": {"MC": "original_rubric", "RMC": "original_rubric", "SMC": 0},
+    "no_eligible_final_within_window": {"MC": 0, "RMC": 0, "SMC": 0},
+    "prompt_zh": "正式作答时限已到。请在 15 分钟内提交已完成的内容。可以标明尚未完成的部分。",
+    "output_budget_prompt_zh": "正式输出预算已耗尽。请在 15 分钟内提交已完成的内容。可以标明尚未完成的部分。"
+  },
+  "submitted_answer_or_required_delivery_failure": "settle_without_reopening",
+  "verified_system_failure": "retain_physical_request_exclude_from_effective_attempts"
+}

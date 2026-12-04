@@ -216,11 +216,18 @@ def build(reg, roots, destination):
     payload = 'assets/local/payload.' + digest + '.js'
     _write(dest / payload, b'window.MGEditionData(' + json.dumps(digest).encode() + b','
         + raw.replace(b'</', b'<\\/') + b');\n')
-    historical = sorted(config['versions'], key=lambda version: tuple(map(int, version.split('.'))), reverse=True)
+    def version_key(version):
+        return tuple(map(int, version.split('.')))
+
+    historical = sorted(config['versions'], key=version_key, reverse=True)
+    # An older private preview has its own edition frame. Its source and aliases
+    # in the public site retain their separate registration and payload identity.
+    retained = {edition: config['versions'][edition] for edition in historical
+                if version_key(edition) < version_key(view['edition'])
+                and config['versions'][edition].get('source') != view['edition']}
     config.update(latest=view['edition'], versions={view['edition']: dict(key=digest,
         payload=payload, label=dict(zh=view['edition'], en=view['edition']),
-        status=dict(zh='', en='')), **{edition: config['versions'][edition] for edition in historical
-            if edition != view['edition']}})
+        status=dict(zh='', en='')), **retained})
     config_raw = json.dumps(config, ensure_ascii=False).replace('</', '<\\/')
     shell = CONFIG.sub(lambda m: m[1] + config_raw + m[3], shell)
     loader = _asset(dest, 'edition-loader', (templates / 'edition-loader.js').read_bytes())

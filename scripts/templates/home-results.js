@@ -1,5 +1,6 @@
 (() => {
- const {d,state,modes,el,f,node,result,headline,compareScores,compareModelOrder,rankedScores,short,table,href,download,start}=MG;
+ const {d,state,modes,el,f,node,result,headline,compareModelOrder,rankedScores,short,table,href,download,start}=MG;
+ const submissionBoard=d.first_submission;
  const harnessName=m=>m.harness_display_name||m.harness.name;
  const categoryHarness=(d.ui_base_edition||d.benchmark_version)!=='1.3.0';
  const categories=[...d.policy.groups,...(d.display_only_categories||[])];
@@ -16,7 +17,7 @@
  }
  const visibleModels=(scope='overall')=>(scope==='initiative'?[...d.models,...(d.pending_models||[])]:
   scope==='open_problems'?[...d.models,...(d.local_open_models||[])]:d.models)
-  .filter(m=>m.presentation_eligibility?.ranked!==false&&(d.benchmark_version!=='1.4.0'||m.ranking_complete===true));
+  .filter(m=>m.presentation_eligibility?.ranked!==false&&MG.modelVisible(m.id));
  const scoreChartModels=models=>d.benchmark_version==='1.4.0'?
   models.filter(model=>model.fully_evaluated===true):models;
  const deliveryLabel=m=>{
@@ -30,7 +31,143 @@
   return s?.delivered==null?'—':s.delivered+'／'+s.planned;
  };
  const renderedViews=new Map();
- const displayKey=(key,score=state.score)=>JSON.stringify([key,state.condition,score]);
+ const displayKey=(key,score=state.score)=>JSON.stringify([key,state.condition,score,MG.modelSelection().key]);
+ function mountModelFilter(){
+  if(!MG.filterEnabled)return;
+  const panel=node('details',null,'model-filter'),summary=node('summary'),count=node('span',null,'model-filter-count');
+  panel.dataset.original='';count.setAttribute('aria-live','polite');
+  const heading=node('strong'),body=node('div',null,'panel model-filter-body');
+  const text=(zh,en)=>state.lang==='en'?en:zh;
+  function setFilter(patch){
+   const url=new URL(location.href);
+   for(const [key,value] of Object.entries(patch)){
+    if(value===null)url.searchParams.delete(key);else url.searchParams.set(key,value);
+   }
+   if(url.href===location.href)return;
+   history.pushState(history.state,'',url);
+   window.dispatchEvent(new Event('mg:board-settings'));
+  }
+  function presets(label,items,change){
+   const section=node('div',null,'model-filter-section'),row=node('div',null,'model-filter-row');
+   const title=node('span',null,'model-filter-title'),group=node('div',null,'model-filter-presets');
+   group.setAttribute('role','group');
+   const buttons=new Map(items.map(([id,zh,en])=>{
+    const button=node('button');button.type='button';button.addEventListener('click',()=>change(id));group.append(button);
+    return [id,{button,zh,en}];
+   }));
+   row.append(title,group);section.append(row);
+   return {section,sync(active){
+    title.textContent=text(...label);group.setAttribute('aria-label',title.textContent);
+    for(const [id,{button,zh,en}] of buttons){button.textContent=text(zh,en);button.setAttribute('aria-pressed',String(id===active))}
+   }};
+  }
+  const models=presets(['模型范围','Models'],[['recent','近期','Recent'],['all','全部','All'],['custom','自选','Custom']],id=>{
+   const patch={'model-view':id==='recent'?null:id};
+   if(id==='custom'&&!new URLSearchParams(location.search).has('model-ids')){
+    patch['model-ids']=MG.modelSelection().scope.map(model=>model.id).join(',');
+   }
+   setFilter(patch);
+  });
+  const effort=presets(['推理档位','Reasoning effort'],[['all','全部','All'],['highest','各型号最高','Highest per model'],['custom','自选','Custom']],id=>{
+   setFilter({'model-effort':id==='custom'?MG.effortChoices.join(','):id==='all'?null:id});
+  });
+  const effortChoices=node('div',null,'model-filter-efforts');
+  effortChoices.setAttribute('role','group');
+  const effortChecks=new Map();
+  for(const id of MG.effortChoices){
+   const option=node('label',null,'model-filter-effort'),input=node('input'),caption=node('span');
+   input.type='checkbox';input.value=id;option.append(input,caption);effortChoices.append(option);
+   effortChecks.set(id,{input,caption});
+   input.addEventListener('change',()=>{
+    const selected=new Set(MG.modelSelection().effortIds);
+    if(input.checked)selected.add(id);else selected.delete(id);
+    setFilter({'model-effort':MG.effortChoices.filter(id=>selected.has(id)).join(',')});
+   });
+  }
+  effort.section.append(effortChoices);
+  const custom=node('div',null,'model-filter-custom'),toolbar=node('div',null,'model-filter-searchbar');
+  const search=node('input'),all=node('button'),clear=node('button'),noMatches=node('p',null,'model-filter-no-matches');
+  search.type='search';all.type=clear.type='button';toolbar.append(search,all,clear);
+  const list=node('div',null,'model-filter-choices');custom.append(toolbar,list,noMatches);
+  const groups=new Map();
+  function changeModels(ids,checked){
+   const selected=new Set(MG.modelSelection().custom);
+   for(const id of ids){if(checked)selected.add(id);else selected.delete(id)}
+   setFilter({'model-ids':MG.filterModels.filter(model=>selected.has(model.id)).map(model=>model.id).join(',')});
+  }
+  function shown(items){return items.filter(item=>!item.label.hidden).map(item=>item.model.id)}
+  for(const model of MG.filterModels){
+   const brand=model.logo.label;
+   if(!groups.has(brand)){
+    const fieldset=node('fieldset'),legend=node('legend'),label=node('label'),input=node('input'),logo=node('img');
+    input.type='checkbox';logo.src=model.logo.data_url;logo.alt='';label.append(input,logo,node('span',brand));
+    legend.append(label);fieldset.append(legend);
+    const group={fieldset,input,items:[]};groups.set(brand,group);
+    input.addEventListener('change',()=>changeModels(shown(group.items),input.checked));
+   }
+   const label=node('label',null,'model-filter-option'),input=node('input');input.type='checkbox';input.value=model.id;
+   const group=groups.get(brand);
+   label.append(input,node('span',model.label));group.fieldset.append(label);group.items.push({model,label,input});
+   input.addEventListener('change',()=>changeModels([model.id],input.checked));
+  }
+  const providers=[...groups.values()].sort((a,b)=>b.items.length-a.items.length);
+  const columns=providers.length>1?[providers.slice(0,1),providers.slice(1)]:[providers];
+  for(const providers of columns){
+   const column=node('div',null,'model-filter-provider-column');
+   column.append(...providers.map(provider=>provider.fieldset));list.append(column);
+  }
+  const shownModels=()=>[...groups.values()].flatMap(group=>shown(group.items));
+  all.addEventListener('click',()=>changeModels(shownModels(),true));
+  clear.addEventListener('click',()=>changeModels(shownModels(),false));
+  search.addEventListener('input',sync);
+  const empty=node('p',null,'panel-foot model-filter-empty');
+  function sync(){
+   const selection=MG.modelSelection();
+   heading.textContent=text('模型筛选','Model filter');
+   summary.title=text('适用于全页榜单和图表','Applies to the leaderboard and all charts');
+   models.sync(selection.view);effort.sync(selection.effort);
+   effortChoices.hidden=selection.effort!=='custom';custom.hidden=selection.view!=='custom';
+   effortChoices.setAttribute('aria-label',text('自选推理档位','Custom reasoning efforts'));
+   for(const [id,{input,caption}] of effortChecks){
+    input.checked=selection.effortIds.has(id);
+    caption.textContent=id==='unlabelled'?text('未标注','Unlabelled'):id==='xhigh'?'XHigh':id[0].toUpperCase()+id.slice(1);
+   }
+   const query=search.value.trim().toLowerCase(),words=query.split(/\s+/).filter(Boolean);
+   search.placeholder=text('搜索模型或厂商','Search models or providers');search.setAttribute('aria-label',search.placeholder);
+   all.textContent=query?text('全选结果','Select results'):text('全选','Select all');
+   clear.textContent=query?text('取消所选结果','Clear results'):text('清空','Clear');
+   for(const [brand,group] of groups){
+    for(const {model,label,input} of group.items){
+     const key=(brand+' '+model.id+' '+model.label).toLowerCase();
+     label.hidden=!words.every(word=>key.includes(word));input.checked=selection.custom.has(model.id);
+    }
+    const visible=shown(group.items),checked=visible.filter(id=>selection.custom.has(id)).length;
+    group.fieldset.hidden=visible.length===0;group.input.checked=visible.length>0&&checked===visible.length;
+    group.input.indeterminate=checked>0&&checked<visible.length;
+   }
+   for(const column of list.children)column.hidden=[...column.children].every(group=>group.hidden);
+   const visible=shownModels();
+   all.disabled=!visible.some(id=>!selection.custom.has(id));clear.disabled=!visible.some(id=>selection.custom.has(id));
+   noMatches.hidden=visible.length>0;noMatches.textContent=text('没有匹配的模型。','No matching models.');
+   empty.hidden=selection.ids.size>0;empty.textContent=text('没有符合当前筛选的配置。','No configurations match the current filters.');
+   count.textContent=`${selection.ids.size}/${MG.filterModels.length}`;
+   count.setAttribute('aria-label',text(`显示 ${selection.ids.size} / ${MG.filterModels.length} 个配置`,
+    `Showing ${selection.ids.size} of ${MG.filterModels.length} configurations`));
+  }
+  summary.append(heading,count);body.append(models.section,effort.section,custom);panel.append(summary,body);
+  const nav=document.querySelector('.topbar .nav');
+  const languageSwitch=nav?.querySelector('.language-switch');
+  if(languageSwitch)languageSwitch.before(panel);else if(nav)nav.append(panel);else el('leaderboard').before(panel);
+  el('leaderboard').querySelector('.panel-head').after(empty);
+  document.addEventListener('pointerdown',event=>{
+   if(panel.open&&!panel.contains(event.target))panel.open=false;
+  });
+  panel.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&panel.open){event.preventDefault();panel.open=false;summary.focus()}
+  });
+  window.addEventListener('mg:updated',sync);sync();
+ }
+ mountModelFilter();
  function scoreReadout(node,metric,text,interval,tooltip=node){
   const status=metric.value==null?window.MGResearchPreview?.categoryStatus?.(metric.state,state.lang):null;
   node.textContent=status?status.text:text;
@@ -86,10 +223,14 @@
  function orderedModels(value,ascending=false,key='overall'){
   return visibleModels(key).sort((a,b)=>{const x=value(a),y=value(b);if(x==null||y==null)return x==null?(y==null?compareModelOrder(a,b):1):-1;return (ascending?x-y:y-x)||compareModelOrder(a,b)});
  }
- function orderChart(id,models){
+ function orderChart(id,models,leaders=[]){
   const chart=el(id);if(!chart)return;
   const rows=new Map([...chart.children].map(row=>[row.dataset.model,row])),ids=new Set(models.map(model=>model.id));
-  rows.forEach((row,id)=>{const hidden=!ids.has(id);if(row.hidden!==hidden)row.hidden=hidden});
+  const leadingIds=new Set(leaders);
+  rows.forEach((row,id)=>{
+   const hidden=!ids.has(id);if(row.hidden!==hidden)row.hidden=hidden;
+   row.classList.toggle('rank-leader',leadingIds.has(id));
+  });
   let previous=null;
   models.forEach(model=>{const row=rows.get(model.id),next=previous?previous.nextElementSibling:chart.firstElementChild;
    if(row!==next)chart.insertBefore(row,next);previous=row});
@@ -98,7 +239,9 @@
   const gap=Object.fromEntries(d.gap_diagnostics.tables.find(t=>t.id===chartSort.gap).rows.map(r=>[r.model_id,r.value]));
   orderChart('gap-groups',orderedModels(m=>gap[m.id]==null?null:Math.abs(gap[m.id]),true,'gap'));
   const metric=chartSort.rates,field=metric==='reliability'?'observed':'confirmed';
-  orderChart('rate-groups',orderedModels(m=>m.content_rates?.metrics[metric][field]??null,false,'rates'));
+  const rate=m=>m?.content_rates?.metrics[metric][field]??null;
+  const rates=orderedModels(rate,false,'rates');
+  orderChart('rate-groups',rates,rate(rates[0])!=null?[rates[0].id]:[]);
  }
  let category=new URLSearchParams(location.search).get('category');
  if(!categories.some(g=>g.id===category))category=categories[0].id;
@@ -129,12 +272,15 @@
  function ranking(){
   const b=el('ranking-body');b.replaceChildren();
   document.querySelectorAll('#ranking thead [data-display-mode]').forEach(cell=>cell.classList.toggle('primary-score',cell.dataset.displayMode===state.score));
-  const visible=visibleModels();
+  const visible=MG.filterEnabled?MG.filterModels:visibleModels();
   const partial=model=>model.answer_delivery?.source_version==='native-claude-code-partial-proofs/1.4.0'&&!model.ranking_complete;
   const ranked=rankedScores(visible.filter(model=>!partial(model)));
   const archived=rankedScores(visible.filter(partial)).map(({model})=>({model,place:null}));
-  [...ranked,...archived].forEach(({model:m,place})=>{
+  const shown=[...ranked,...archived].filter(({model})=>MG.modelVisible(model.id));
+  const leadingPlace=shown.find(({place})=>place!=null)?.place;
+  shown.forEach(({model:m,place})=>{
    const row=b.insertRow();row.style.setProperty('--model-ink',m.theme.ink);row.insertCell().append(node('span',place==null?'—':String(place),'rank'+(place===1?' first':'')));
+   row.classList.toggle('rank-leader',place!=null&&place===leadingPlace);
    const wrap=node('div',null,'model'),{link:name,copy:text}=modelIdentity(m);
    wrap.append(name);row.insertCell().append(wrap);
    if(d.active_score){
@@ -148,13 +294,15 @@
    }
    row.insertCell().append(node('span',harnessName(m),'harness-name'));row.cells[2].className='harness-cell';
    text.append(node('span',harnessName(m),'mobile-harness'));
-   text.append(node('span','交卷 '+deliveryLabel(m),'mobile-delivery'));
-   const delivery=row.insertCell();delivery.className='numeric delivery-cell';delivery.textContent=deliveryLabel(m);
-   delivery.title='主动交卷／强收有内容／总初答题数';
-   const deliveryNote=m.answer_delivery?.status_note?.[state.lang==='en'?'en':'zh'];
-   if(deliveryNote&&(d.benchmark_version!=='1.4.0'||m.fully_evaluated!==true)){
-    text.append(node('div',deliveryNote,'scope-fixed'));
-    delivery.title+=' · '+deliveryNote;
+   if(!submissionBoard){
+    text.append(node('span','交卷 '+deliveryLabel(m),'mobile-delivery'));
+    const delivery=row.insertCell();delivery.className='numeric delivery-cell';delivery.textContent=deliveryLabel(m);
+    delivery.title='主动交卷／强收有内容／总初答题数';
+    const deliveryNote=m.answer_delivery?.status_note?.[state.lang==='en'?'en':'zh'];
+    if(deliveryNote&&(d.benchmark_version!=='1.4.0'||m.fully_evaluated!==true)){
+     text.append(node('div',deliveryNote,'scope-fixed'));
+     delivery.title+=' · '+deliveryNote;
+    }
    }
    d.display_score_modes.forEach(mode=>{
     const cell=row.insertCell(),report=result(m,state.condition,mode.id);
@@ -167,6 +315,64 @@
    });
    const a=node('a','详细评测 →','record-link');a.href=name.href;a.setAttribute('aria-label',m.label+' 详细评测');row.insertCell().append(a);
   });
+ }
+ function firstSubmissionRanking(){
+  if(!submissionBoard)return;
+  const en=state.lang==='en',label=(zh,english)=>en?english:zh;
+  let section=el('first-submission');
+  if(!section){
+   section=node('section',null,'panel');section.id='first-submission';
+   section.setAttribute('aria-labelledby','first-submission-title');
+   const main=el('leaderboard').parentElement;
+   main.insertBefore(section,main.querySelector(':scope > footer'));
+   if(location.hash==='#'+section.id)requestAnimationFrame(()=>section.scrollIntoView({block:'start'}));
+  }
+  const title=node('h2',label('一次交卷成功率','First-attempt submission rate'));title.id='first-submission-title';
+  const planned=submissionBoard.planned;
+  const description=node('p',label(
+   `每个配置 ${planned} 次规定交付，统计首次有效作答在原预算内交卷的比例。仅为补齐计时而重跑，按原交卷状态计。`,
+   `${planned} required submissions per configuration. The rate counts first effective attempts that submitted within budget. Timing-only reruns use the original delivery outcome.`),'panel-desc');
+  const head=node('div',null,'panel-head'),copy=node('div');copy.append(title,description);head.append(copy);
+  const chart=node('figure',null,'score-figure first-submission-chart');
+  chart.setAttribute('aria-labelledby',title.id);
+  const headings=node('div',null,'first-submission-columns first-submission-head');
+  const scale=node('div',null,'first-submission-scale');scale.setAttribute('aria-hidden','true');
+  scale.append(...['0%','50%','100%'].map(tick=>node('span',tick)));
+  headings.append(node('span',label('模型','Model'),'first-submission-model'),scale,
+   node('span',label('一次交卷率','First-attempt rate'),'first-submission-value'),
+   node('span',label('主动／催收／总卷数','Normal / Collected / Total'),'first-submission-tally'));
+  const models=new Map(visibleModels().map(model=>[model.id,model]));
+  const rates=submissionBoard.models.filter(row=>models.has(row.model_id))
+   .sort((a,b)=>b.lower-a.lower||b.upper-a.upper||compareModelOrder(models.get(a.model_id),models.get(b.model_id)));
+  const rateFormat=new Intl.NumberFormat(en?'en':'zh-CN',{style:'percent',maximumFractionDigits:2});
+  const percent=value=>rateFormat.format(value/100);
+  const list=node('ul',null,'first-submission-rows');list.setAttribute('role','list');
+  for(const rate of rates){
+   const model=models.get(rate.model_id),item=node('li',null,'first-submission-columns first-submission-row');
+   if(rate===rates[0])item.classList.add('rank-leader');
+   item.style.setProperty('--model-color',model.theme.color);
+   const {link}=modelIdentity(model);
+   link.classList.add('first-submission-model');
+   const destination=new URL(link.href);destination.hash='model-delivery';link.href=destination.href;
+   const track=node('div',null,'first-submission-track');track.setAttribute('aria-hidden','true');
+   const fill=node('span',null,'first-submission-fill');fill.style.width=rate.lower+'%';track.append(fill);
+   if(rate.unknown){
+    const interval=node('span',null,'first-submission-interval');
+    interval.style.insetInlineStart=rate.lower+'%';interval.style.width=(rate.upper-rate.lower)+'%';track.append(interval);
+   }
+   const value=node('span',rate.exact==null?`${percent(rate.lower)}–${percent(rate.upper)}`:percent(rate.exact),'first-submission-value');
+   value.title=`${rate.successful}${rate.unknown?'–'+(rate.successful+rate.unknown):''} / ${planned}`;
+   const delivered=model.answer_delivery;
+   const tally=node('span',`${delivered.active_final} / ${delivered.collected_final??0} / ${planned}`,'first-submission-tally');
+   tally.title=label('主动交卷／催收交卷／总卷数','Normal finals / collected finals / prescribed submissions');
+   item.append(link,track,value,tally);list.append(item);
+  }
+  chart.append(headings,list);
+  if(rates.some(rate=>rate.unknown))chart.append(node('figcaption',label(
+   '浅色区间表示待核实的交付，排序按已确认的下限。',
+   'The lighter segment marks unresolved deliveries. Ranking uses the confirmed lower bound.'),'chart-note'));
+  section.replaceChildren(head,chart);
+  section.hidden=!rates.length;
  }
  function categoryRanking(){
   d.category_leaderboards.forEach(g=>{
@@ -215,9 +421,14 @@
    }
    const views=Object.fromEntries(d.score_modes.map(mode=>[mode,Object.fromEntries(g.views[mode].map(r=>[r.model_id,r]))]));
    const items=g.views[score].filter(item=>byId[item.model_id]);
-   orderChart('category-chart-groups-'+g.id,scoreChartModels(items.map(item=>byId[item.model_id])));
+   const chartModels=scoreChartModels(items.map(item=>byId[item.model_id]));
+   const chartRank=chartModels.find(model=>views[score][model.id].rank!=null);
+   const chartLeaders=chartRank?chartModels.filter(model=>views[score][model.id].rank===views[score][chartRank.id].rank):[];
+   orderChart('category-chart-groups-'+g.id,chartModels,chartLeaders.map(model=>model.id));
+   const leadingRank=items.find(item=>item.rank!=null)?.rank;
    items.forEach(item=>{
     const m=byId[item.model_id],r=t.tBodies[0].insertRow();r.insertCell().textContent=item.rank??'—';r.insertCell().append(modelLink(m,score));
+    r.classList.toggle('rank-leader',item.rank!=null&&item.rank===leadingRank);
     if(categoryHarness){const harness=r.insertCell();harness.className='category-harness';harness.textContent=harnessName(m);}
     for(const axis of parts)for(const mode of d.display_score_modes){
      const v=grouped?research.metric(m.id,mode.abbreviation,axis):views[mode.id][m.id],c=r.insertCell();
@@ -251,10 +462,18 @@
    window.dispatchEvent(new Event('mg:updated'));
   };
  });
+ if(submissionBoard){
+  document.querySelector('#ranking th.delivery-cell')?.remove();
+  document.querySelector('#leaderboard .delivery-explanation')?.remove();
+  document.querySelector('#leaderboard .run-conditions')?.remove();
+  el('execution-anomalies')?.remove();
+ }
  start(()=>{
   syncSorts();renderView('ranking',ranking);categoryRanking();auxiliaryCharts();
-  const chartModels=scoreChartModels(visibleModels()).sort(compareScores);
-  orderChart('chart-groups',chartModels);linkOverallChart(chartModels);
+  const chartRank=rankedScores(scoreChartModels(visibleModels()));
+  const chartModels=chartRank.map(({model})=>model);
+  orderChart('chart-groups',chartModels,chartRank.filter(({place})=>place===1).map(({model})=>model.id));
+  linkOverallChart(chartModels);
   const visibleIds=new Set(visibleModels().map(m=>m.id)),initiativeIds=new Set(visibleModels('initiative').map(m=>m.id));
   const harnessNotes=el('harness-notes');
   if(harnessNotes&&Array.isArray(d.harness_notes))harnessNotes.replaceChildren(...d.harness_notes
@@ -267,4 +486,12 @@
   const selected=modes[state.score];el('leaderboard-desc').textContent='公开＋私有 · 按'+selected.abbreviation+'排序 · 满分100';el('score-explanation').textContent={capability:'累计有效数学成果。',partial:'按有效成果计分，扣除错误、回退和误报。',strict:'整题及规定自查轨迹全部达标才计分。'}[state.score];
   el('downloads').replaceChildren(...visibleModels().sort(compareModelOrder).map(m=>{const a=node('a',short(m)+' · JSON ↓','download-link');a.href=download(m);return a}));
  });
+ let firstSubmissionView;
+ function updateFirstSubmission(){
+  const key=JSON.stringify([state.lang,MG.modelSelection().key]);
+  if(key===firstSubmissionView)return;
+  firstSubmissionView=key;firstSubmissionRanking();
+ }
+ updateFirstSubmission();
+ window.addEventListener('mg:updated',updateFirstSubmission);
 })();

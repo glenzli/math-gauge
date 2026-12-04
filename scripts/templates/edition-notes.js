@@ -4,6 +4,7 @@
  const {d,state,node,result,f}=MG,main=document.querySelector('main');if(!main)return;
  const isIndependent=(d.ui_base_edition||d.benchmark_version)==='1.3.0'&&!!d.research_preview;
  const currentGuide=d.benchmark_version==='1.4.0'&&d.active_score&&d.local_edition_preview?.reclassification;
+ const retestEdition=window.MGEdition?.selected==='1.4.1';
  const retainedV7=d.benchmark_version==='1.3.0'&&d.research_preview?.schema==='math-gauge.research-board-preview/v7'
   &&d.score_construct==='independent-research-item-weights-v0.1.0'&&!!d.research_preview.item_weights;
  const strictCredit=isIndependent&&(['math-gauge.research-board-preview/v4','math-gauge.research-board-preview/v5','math-gauge.research-board-preview/v6'].includes(d.research_preview.schema)||retainedV7||d.benchmark_version==='1.4.0'&&!!d.local_edition_preview?.reclassification&&['math-gauge.research-board-preview/v7','math-gauge.research-board-preview/v8'].includes(d.research_preview.schema));
@@ -79,7 +80,7 @@
   const {ordinary,open_problems:open}=d.local_edition_preview.counts;
   const {taste,capacity:researchCapacity}=d.research_preview.item_weights;
   const common=ordinary.common_families,advanced=ordinary.families-common;
-  const title=text('1.4 评测指南','1.4 assessment guide');
+  const title=retestEdition?text('1.4.1 评测指南','1.4.1 assessment guide'):text('1.4 评测指南','1.4 assessment guide');
   Object.assign(shell.dataset,{tasks:String(active.tasks),public:String(active.public),
    private:String(active.private),families:String(active.families),total:String(full)});
   const summary=node('summary'),brief=node('span',null,'guide-summary-text');
@@ -136,10 +137,20 @@
   const flow=explain(text('作答、时限与封卷','Answering, deadlines and submission'),text(
    '每项首答在独立上下文中作答，可用本地工具和预置公共依赖，禁止外部检索与工具联网。按各题限时捕获首次正常交卷。原稿、明确交付的文件与实际运行条件分别留档。',
    'First answers use independent contexts. Local tools and installed public dependencies are allowed. External retrieval and tool networking are prohibited. The first normal final is captured within the task’s time limit. Original answers, explicitly delivered files and actual run conditions are preserved.'));
-  flow.append(node('p',text(
+  if(retestEdition){
+   flow.append(node('p',text(
+    '首次超时按同条件重试一次。单次生成达到输出上限时，可用正式预算里的预留额度在同一会话续接一次，原时限继续计算。正式预算内收到首份有效终稿，三分按原量规评。',
+    'A first timeout allows one retry on the same terms. A single-generation output cap allows one same-session continuation within the formal budget reserve and original deadline. The first valid final within the formal limits is scored under the original rubric.')),
+    node('p',text(
+     '重试仍超时，或正式总输出预算耗尽时，在同一会话开启一次 15 分钟收卷窗。有效补交稿按原量规评 MC、RMC，SMC 为 0。收卷窗结束仍无有效终稿，MC、RMC、SMC 全部为 0。已交卷的数学或工程交付错误直接结算。',
+     'A second timeout or exhaustion of the formal output budget opens one 15-minute collection window in the same session. A valid submission in that window is scored for MC and RMC under the original rubric, with zero SMC. If the window closes without a valid final, all three scores are zero. Mathematical and engineering delivery errors in submitted answers are assessed as delivered.')));
+   const policy=node('a',text('1.4.1 执行政策','1.4.1 execution policy'));
+   policy.href='versions/1.4.1/execution-policy.json';
+   flow.append(policy);
+  }else flow.append(node('p',text(
    '三道新增高难度证明各限 3 小时，最后 20 分钟在时限内整理交卷。新执行协议发中性时间提醒，超时只强制收卷一次，无额外 10 分钟整理时段，也不重试。实收答卷独立评 MC／RMC，超时 SMC 为 0。开放证明的首答也各限 3 小时，且不重试。',
-   'The three new three-hour proofs each reserve the final 20 minutes within the limit for preparation and submission. The new execution protocol gives neutral time notices and collects the answer once on timeout, with no extra 10-minute preparation window or retry. The collected answer is independently assessed for MC/RMC. A timeout gives SMC of zero. Open proofs also have one three-hour first answer and no retries.')),
-   node('p',text(
+   'The three new three-hour proofs each reserve the final 20 minutes within the limit for preparation and submission. The new execution protocol gives neutral time notices and collects the answer once on timeout, with no extra 10-minute preparation window or retry. The collected answer is independently assessed for MC/RMC. A timeout gives SMC of zero. Open proofs also have one three-hour first answer and no retries.')));
+  flow.append(node('p',text(
    '整章 Lean 在首答后固定作三轮对齐自查。独立开放研究在同一求解会话内依次交付探索、推进、自审核定稿三稿，每轮先封卷再下发下一轮；无方向反馈或额外续答。',
    'Whole-chapter Lean uses three fixed alignment self-checks after the first answer. Independent open research delivers exploration, development and a self-audited manuscript in one solving session. Each round is sealed before the next prompt, without directional feedback or an additional continuation.')));
   flow.append(node('p',text(
@@ -280,6 +291,12 @@
  function render(){
   header();
   const hasGuide=assessmentGuide();
+  if(retestEdition){
+   const deliveryNote=document.querySelector('.delivery-explanation');
+   if(deliveryNote)deliveryNote.textContent=text(
+    '交付列依次为主动交卷、强收有内容、规定交付数。补交单独留档，计分见本版评测指南。',
+    'The delivery column shows normal finals, cutoff content and prescribed deliveries. Late submissions are recorded separately and scored under the assessment guide.');
+  }
   if(isRevision){
    if(!hasGuide){const panel=section('neutral-revision-note',text('1.2 · 续答如何计分','1.2 · How continuations are scored'));panel.append(node('p',text('续答题：80% × 首答 ＋ 20% × 续答；SMC先分别判定两份交付，再折算。','Continued tasks: 80% × first answer + 20% × continuation; SMC judges the two deliveries separately before blending.'),'neutral-revision-formula'));revisionDetails(panel);}
    document.querySelectorAll('#content-rates').forEach(element=>element.hidden=true);

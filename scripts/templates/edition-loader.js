@@ -43,10 +43,17 @@
   const pathname=pageAddress.pathname.endsWith('/')?pageAddress.pathname+'index.html':pageAddress.pathname;
   require(expectedPage.pathname===pathname,'invalid-config');
   for(const [version,value]of Object.entries(parsed.versions)){
-   require(versionPattern.test(version)&&keys(value,['key','payload','label','status'])&&hashPattern.test(value.key)&&
+   const fields=['key','payload','label','status'];
+   if(object(value)&&own(value,'source'))fields.push('source');
+   require(versionPattern.test(version)&&keys(value,fields)&&hashPattern.test(value.key)&&
     object(value.label)&&object(value.status)&&['zh','en'].every(lang=>
      typeof value.label[lang]==='string'&&value.label[lang].length>0&&typeof value.status[lang]==='string'),'invalid-config');
    resource(value.payload);
+   if(own(value,'source')){
+    require(typeof value.source==='string'&&value.source!==version&&own(parsed.versions,value.source),'invalid-config');
+    const source=parsed.versions[value.source];
+    require(object(source)&&!own(source,'source')&&source.key===value.key&&source.payload===value.payload,'invalid-config');
+   }
   }
   const scripts=parsed.scripts.map(resource);
   require(new Set(scripts.map(url=>url.href)).size===scripts.length&&
@@ -143,14 +150,15 @@
  }
  async function payload(url,expected){
   let pending=null,registrationError=null,closed=false,calls=0;
+  const source=expected.source??selected;
   window.MGEditionData=(key,envelope)=>{
    if(closed)return false;
    calls++;
    try{
     require(calls===1,'payload-duplicate');
     require(key===expected.key&&keys(envelope,['schema','edition','page','data','supplemental'])&&
-     envelope.schema===DATA_SCHEMA&&envelope.edition===selected&&envelope.page===config.page&&
-     object(envelope.data)&&envelope.data.benchmark_version===selected&&object(envelope.supplemental),'payload-identity');
+     envelope.schema===DATA_SCHEMA&&envelope.edition===source&&envelope.page===config.page&&
+     object(envelope.data)&&envelope.data.benchmark_version===source&&object(envelope.supplemental),'payload-identity');
     pending=envelope;
    }catch(error){registrationError=error}
    return registrationError===null;
@@ -165,7 +173,7 @@
  function install(envelope){
   const base=envelope.data.ui_base_edition;
   require(base===undefined||typeof base==='string'&&own(config.versions,base),'payload-identity');
-  renderEdition=base||selected;
+  renderEdition=base||envelope.edition;
   const primary=jsonNode('data'),supplemental=[];
   for(const [id,value]of Object.entries(envelope.supplemental)){
    require(/^[a-z][a-z0-9-]*-data$/.test(id),'invalid-supplemental');
@@ -215,7 +223,7 @@
     link.href=next.href;link.textContent=language()==='en'?'View '+fallback:'查看 '+fallback;
     panel.append(p,link);document.body.append(panel);html.removeAttribute('data-edition-loading');html.setAttribute('data-edition-ready','');return true;
    }
-   window.MGEdition=Object.freeze({selected,latest:config.latest,page:config.page});
+   window.MGEdition=Object.freeze({selected,latest:config.latest,page:config.page,source:envelope.edition});
    window.addEventListener('mg:updated',chrome);
    window.addEventListener('popstate',()=>{
     const requested=new URL(location.href).searchParams.get('edition')||config.latest;

@@ -70,7 +70,7 @@
   function renderOpen(){
    const key=problem.value,timing=stratum.value;
    const labels={unreviewed:'',unresolved:'未结',pending:'待核','verified-complete':'已核完整','refuted-claim':'已驳回主张'};
-   table(openTable.id,[text('模型','Model'),text('已核新增 0–3','Verified progress 0–3'),text('核心结题','Core'),text('按时正常交卷','Normal delivery'),text('证据边界','Evidence boundaries'),text('可接力性','Handoff')],[...d.models,...(d.local_open_models||[])].map(m=>{
+   table(openTable.id,[text('模型','Model'),text('已核新增 0–3','Verified progress 0–3'),text('核心结题','Core'),text('按时正常交卷','Normal delivery'),text('证据边界','Evidence boundaries'),text('可接力性','Handoff')],[...d.models,...(d.local_open_models||[])].filter(m=>M.modelVisible(m.id)).map(m=>{
     const value=localRows.get(m.id).open_problems[timing][key];
     return [m.label,value.progress==null?'':String(value.progress),labels[value.core]||'',
      value.delivery?.on_time_normal==null?'':String(value.delivery.on_time_normal),value.delivery?.evidence_boundary==null?'':String(value.delivery.evidence_boundary),value.delivery?.handoff==null?'':String(value.delivery.handoff)];

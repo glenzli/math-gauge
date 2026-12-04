@@ -5,11 +5,12 @@
  if(root?.MG)api.mount(root);
 })(typeof window==='object'?window:null,()=>{
  'use strict';
- function project(data,groupId,score,selectResult){
+ function project(data,groupId,score,selectResult,modelVisible=()=>true){
   const group=data.policy.groups.find(group=>group.id===groupId);
   const board=data.category_leaderboards.find(board=>board.id===groupId);
   if(!group||!board?.views[score])return null;
-  const models=new Map(data.models.filter(model=>model.presentation_eligibility?.ranked!==false).map(model=>[model.id,model]));
+  const models=new Map(data.models.filter(model=>model.presentation_eligibility?.ranked!==false&&
+   modelVisible(model.id)).map(model=>[model.id,model]));
   const columns=group.children.map(id=>data.policy.subcategories.find(item=>item.id===id));
   return {columns,rows:board.views[score].filter(row=>models.has(row.model_id)).map(row=>{
    const model=models.get(row.model_id),report=selectResult(model,score);
@@ -25,10 +26,10 @@
     const section=win.document.getElementById('category-subcategories-'+group.id);
     if(!section)continue;
     const score=win.MG.scorePreference(win.location.search,'sort-'+group.id);
-    const signature=JSON.stringify([state.condition,score]);
+    const signature=JSON.stringify([state.condition,score,win.MG.modelSelection?.().key]);
     if(signatures.get(group.id)===signature)continue;
     signatures.set(group.id,signature);
-    const view=project(d,group.id,score,(model,mode)=>result(model,state.condition,mode));
+    const view=project(d,group.id,score,(model,mode)=>result(model,state.condition,mode),win.MG.modelVisible);
     if(!view)continue;
     section.querySelector('[data-subcategory-mode]').textContent=modes[score].abbreviation;
     const table=win.document.getElementById('subcategory-table-'+group.id);

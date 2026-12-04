@@ -58,10 +58,12 @@
 
  const pairKey=(a,b)=>a<b?a+'|'+b:b+'|'+a;
 
- function prepareMatrix(data,value,supporting=false){
-  const dimensions=supporting?value?.tasks===2&&value.goals===4:
-   value?.tasks===10&&value.goals===20||value?.tasks===12&&value.goals===24;
-  if(value?.schema!=='math-gauge.mathematical-style-route-matrix/v1'||value.edition!=='1.4.0'||
+ function prepareMatrix(data,value,sample='proof'){
+  const fixedSample=data.benchmark_version==='1.4.1'&&value?.edition==='1.4.1'&&
+   value.schema==='math-gauge.mathematical-style-route-matrix/v2';
+  const expected={proof:[[10,20],[12,24]],supporting:[[2,4]],overall:[[14,28]]};
+  const dimensions=expected[sample].some(([tasks,goals])=>value?.tasks===tasks&&value.goals===goals);
+  if((!fixedSample&&(value?.schema!=='math-gauge.mathematical-style-route-matrix/v1'||value.edition!=='1.4.0'))||
    !Array.isArray(value.models)||!value.models.every(id=>typeof id==='string'&&id)||
    !dimensions||!Array.isArray(value.pairs))return null;
   // Leaderboard settlement and route-review coverage can advance independently.
@@ -78,12 +80,17 @@
     !Number.isInteger(row.goals)||row.goals<row.tasks||row.goals>value.goals)return null;
    const enough=row.tasks*2>=value.tasks&&row.goals*2>=value.goals;
    const scaled=score=>Number.isInteger(score)&&score>=0&&score<=100&&score%10===0;
+   if(fixedSample){
+    if(!scaled(row.similarity)||(!row.goals&&row.similarity!==0))return null;
+    pairs.set(key,{models:row.models,tasks:row.tasks,goals:row.goals,estimate:100-row.similarity});
+    continue;
+   }
    if(enough?!scaled(row.estimate):row.estimate!==null)return null;
    if(row.observed_estimate!==undefined&&(enough||!row.tasks||!scaled(row.observed_estimate)))return null;
    pairs.set(key,row);
   }
   if(pairs.size!==cohort.size*(cohort.size-1)/2)return null;
-  return {models,pairs,tasks:value.tasks,goals:value.goals,settledCount:settled.length};
+  return {models,pairs,tasks:value.tasks,goals:value.goals,settledCount:settled.length,fixedSample};
  }
 
  const researchRelationships={
@@ -124,7 +131,10 @@
      !Number.isInteger(metric.value)||metric.value<0||metric.value>100)return null;
    }
    const levels=Object.keys(expressionLevels);
-   if(!counts(row.expression,levels)||levels.reduce((sum,level)=>sum+row.expression[level],0)!==value.planned)return null;
+   const observed=row.observed??value.planned;
+   if(!Number.isInteger(observed)||observed<0||observed>value.planned||
+    (observed!==value.planned&&data.benchmark_version!=='1.4.1')||
+    !counts(row.expression,levels)||levels.reduce((sum,level)=>sum+row.expression[level],0)!==observed)return null;
    rows.set(row.id,row);
   }
   return rows.size?{planned:value.planned,cohorts:value.cohorts,rows}:null;
@@ -169,7 +179,9 @@
   const matrix=prepareMatrix(data,data.local_mathematical_style_route_matrix);
   if(matrix){
    matrix.research=prepareResearchRoutes(data,matrix);
-   matrix.supporting=prepareMatrix(data,data.local_supporting_research_route_matrix,true);
+   matrix.supporting=prepareMatrix(data,data.local_supporting_research_route_matrix,'supporting');
+   matrix.overall=prepareMatrix(data,data.local_overall_route_matrix,'overall');
+   if(matrix.overall)matrix.overall.research=matrix.research;
   }
   const actions=prepareActionRoles(data,labels);
   const combined=prepareCombinedRoles(data,labels,actions);
@@ -435,6 +447,7 @@
 
  const routeEstimate=pair=>pair.estimate??pair.observed_estimate??null;
  const observedOnly=pair=>pair.estimate===null&&pair.observed_estimate!==undefined;
+ const routeReadingValue=(matrix,value)=>matrix.fixedSample&&value!==null?100-value:value;
 
  function estimateLabel(value,t,observed=false){
   return value===null?t(['无估计','No estimate']):'≈'+value+(observed?'*':'');
@@ -457,9 +470,10 @@
    pair.tasks+'/'+matrix.tasks+' comparable tasks · '+pair.goals+'/'+matrix.goals+' goals'
   ]);
   const value=routeEstimate(pair);
-  const estimate=estimateLabel(value,t);
+  const estimate=estimateLabel(routeReadingValue(matrix,value),t);
   const reading=value===null?estimate:observedOnly(pair)?
-   t(['样本内差异 ','Observed difference '])+estimate:t(['差异 ','Difference '])+estimate;
+   t(['样本内差异 ','Observed difference '])+estimate:
+   t(matrix.fixedSample?['相似度 ','Similarity ']:['差异 ','Difference '])+estimate;
   const relationship=matrix.research?.pairs.get(pairKey(left.id,right.id));
   const study=relationship?' · '+t(['三轮研究','Three-round study'])+' · '+t(researchRelationships[relationship]):'';
   return left.label+' × '+right.label+' · '+reading+' · '+coverage+study;
@@ -502,13 +516,14 @@
  }
 
  function renderHeatmap(matrix,t,node,state,groups){
-  const title=t(['路线差异热图','Route difference heatmap']);
+  const title=t(matrix.fixedSample?['路线相似度热图','Route similarity heatmap']:
+   ['路线差异热图','Route difference heatmap']);
   const block=node('div',undefined,'mp-route-matrix');
   const table=node('table',undefined,'compact mp-table');
   const caption=node('caption',title,'mp-sr-only');
-  const columnWidth=32,labelWidth=148,providerWidth=groups?72:0;
-  const width=(providerWidth+labelWidth+columnWidth*matrix.models.length)+'px';
-  Object.assign(table.style,{tableLayout:'fixed',minWidth:width,width});
+  const columnWidth=32,providerWidth=groups?72:0;
+  Object.assign(table.style,{tableLayout:'auto',minWidth:'0',width:'max-content'});
+  table.style.setProperty('--route-provider-width',providerWidth+'px');
   const header=node('tr'),corner=node('th',t(headers.model));
   if(groups){
    const vendorHeader=node('th',t(['厂商','Provider']));
@@ -518,7 +533,7 @@
    header.append(vendorHeader);
   }
   corner.scope='col';
-  Object.assign(corner.style,{width:labelWidth+'px',minWidth:'0',verticalAlign:'bottom',textAlign:'left'});
+  Object.assign(corner.style,{minWidth:'0',verticalAlign:'bottom',textAlign:'left'});
   header.append(corner);
   const columns=new Map(),names=new Map();
   function divide(cell,side,group){
@@ -545,11 +560,13 @@
   scale.setAttribute('aria-hidden','true');
   Object.assign(scale.style,{display:'block',width:'108px',height:'10px',borderRadius:'3px',
    border:'1px solid var(--line)',background:'linear-gradient(to right,'+similarityColors.join(',')+')'});
-  legend.append(node('span',t(['差异较大','More different'])),scale,node('span',t(['路线更相似','More similar'])),
-   node('span',t(['* 共同样本估计','* Estimate on shared observations'])));
+  legend.append(node('span',t(matrix.fixedSample?['相似度较低','Lower similarity']:['差异较大','More different'])),
+   scale,node('span',t(['路线更相似','More similar'])));
+  if(!matrix.fixedSample)legend.append(node('span',t(['* 共同样本估计','* Estimate on shared observations'])));
   const summary=node('p',undefined,'mp-coverage-note');
   summary.style.minHeight='1.5em';
-  const hint=t(['悬停或点选查看差异估计和覆盖。','Hover or select to see the estimated difference and coverage.']);
+  const hint=t(matrix.fixedSample?['悬停或点选查看相似度和覆盖。','Hover or select to see similarity and coverage.']:
+   ['悬停或点选查看差异估计和覆盖。','Hover or select to see the estimated difference and coverage.']);
   const buttons=new Map();
   let hovered=null,focused=null;
   function showSelection(){
@@ -572,18 +589,20 @@
     table.append(body);
    }
    if(rowGroup?.providerRows){
-    const provider=node('th',rowGroup.provider||t(['其他','Other']));
+    const provider=node('th'),label=node('span',rowGroup.provider||t(['其他','Other']));
     provider.scope='rowgroup';
     provider.rowSpan=rowGroup.providerRows;
-    Object.assign(provider.style,{position:'sticky',left:'0',zIndex:'2',minWidth:'0',
-     backgroundColor:'var(--paper,#fff)',textAlign:'left',verticalAlign:'top',whiteSpace:'nowrap',
-     overflow:'hidden',textOverflow:'ellipsis',padding:'5px 6px',lineHeight:'1.2'});
+    Object.assign(provider.style,{minWidth:'0',backgroundColor:'var(--paper,#fff)',
+     textAlign:'left',verticalAlign:'top',padding:'5px 6px',lineHeight:'1.2'});
+    Object.assign(label.style,{display:'block',maxWidth:(providerWidth-12)+'px',
+     whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'});
+    provider.append(label);
     divide(provider,'borderTop',rowGroup);
     row.append(provider);
    }
    name.scope='row';
-   Object.assign(name.style,{position:'sticky',left:providerWidth+'px',zIndex:'1',minWidth:'0',
-    whiteSpace:'normal',overflowWrap:'anywhere',padding:'5px 8px',verticalAlign:'middle',textAlign:'left'});
+   Object.assign(name.style,{minWidth:'0',maxWidth:'none',whiteSpace:'nowrap',
+    padding:'5px 8px',verticalAlign:'middle',textAlign:'left'});
    divide(name,'borderTop',rowGroup);
    names.set(left.id,name);
    row.append(name);
@@ -652,13 +671,17 @@
   label.append(picker);
   head.append(heading,label);
 
-  const note=node('p',t([
+  const note=node('p',t(matrix.fixedSample?[
+   '按相似度从高到低分组。点模型查看参与计算的题目和目标。',
+   'Groups are ordered by similarity. Select a model to see comparable task and goal counts.'
+  ]:[
    '差异从小到大分档。* 表示按共同样本估计，单列展示。点模型查看题目和目标覆盖。',
    'Groups run from similar to different. * marks a separate estimate based on the shared observations. Select a model to see task and goal coverage.'
   ]),'mp-coverage-note');
   const list=node('ul');
   Object.assign(list.style,{listStyle:'none',margin:'8px 0 12px',padding:'0'});
-  list.setAttribute('aria-label',t(['与基准的差异分组','Differences from the reference']));
+  list.setAttribute('aria-label',t(matrix.fixedSample?['与基准的相似度分组','Similarity to the reference']:
+   ['与基准的差异分组','Differences from the reference']));
   const details=node('p',undefined,'mp-coverage-note');
   details.setAttribute('aria-live','polite');
   details.hidden=true;
@@ -689,7 +712,7 @@
     details.textContent=selected?.detail??'';
    }
    for(const {value,observed,peers} of bands){
-    const row=node('li'),badge=node('span',estimateLabel(value,t,observed)),group=node('div',undefined,'mp-presets');
+    const row=node('li'),badge=node('span',estimateLabel(routeReadingValue(matrix,value),t,observed)),group=node('div',undefined,'mp-presets');
     row.setAttribute('data-route-tier',value??'limited');
     if(observed)row.setAttribute('data-route-observed','');
     Object.assign(row.style,{display:'grid',gridTemplateColumns:'60px minmax(0,1fr)',alignItems:'start',gap:'10px',
@@ -732,78 +755,98 @@
 
  function createRouteProject(doc,matrix,compareScores){
   if(!matrix||typeof compareScores!=='function')return null;
-  const id='route-differences',title=['路线差异','Route differences'],node=nodeFor(doc);
+  const id='route-differences',title=matrix.fixedSample?['路线相似度','Route similarity']:['路线差异','Route differences'],node=nodeFor(doc);
   const panel=node('div');
   panel.id=id;
   panel.hidden=true;
-  const samples={proof:matrix};
+  const samples={};
+  if(matrix.overall)samples.overall=matrix.overall;
+  samples.proof=matrix;
   if(matrix.supporting)samples.supporting=matrix.supporting;
-  const samplesByOrder=Object.fromEntries(Object.entries(samples).map(([name,value])=>[name,{
-   matrix:value,
-   standings:{...value,models:[...value.models].sort((a,b)=>compareScores(a,b,'strict'))},
-   release:releaseOrder(value.models),
-   state:{}
-  }]));
-  let sample='proof';
+  const sampleLabels={overall:['总览','Overview'],proof:['共同证明','Common proofs'],
+   supporting:['辅助研究','Supporting research']};
+  const states=Object.fromEntries(Object.keys(samples).map(name=>[name,{}]));
+  let sample=Object.keys(samples)[0];
   let ordering='release';
-  let renderedLang;
-  return {id,label:title,panel,render(lang){
-   if(renderedLang===lang)return;
+  let renderKey;
+  return {id,label:title,panel,render(lang,modelVisible=()=>true,selectedCount){
+   const samplesByOrder=Object.fromEntries(Object.entries(samples).map(([name,value])=>{
+    const models=value.models.filter(model=>modelVisible(model.id));
+    const matrix={...value,models,settledCount:selectedCount??value.settledCount};
+    return [name,{matrix,standings:{...matrix,models:[...models].sort((a,b)=>compareScores(a,b,'strict'))},
+     release:releaseOrder(models),state:states[name]}];
+   }));
+   const key=JSON.stringify([lang,selectedCount,Object.values(samplesByOrder).map(({matrix})=>matrix.models.map(model=>model.id))]);
+   if(key===renderKey)return;
+   renderKey=key;
    const t=pair=>pair[lang==='en'?1:0];
-   const toolbar=node('div',undefined,'mp-toolbar');
+   const toolbar=node('div',undefined,'mp-toolbar mp-route-toolbar');
+   toolbar.setAttribute('role','group');
+   toolbar.setAttribute('aria-label',t(['路线对照选项','Route comparison options']));
    const note=node('p',undefined,'mp-coverage-note');
-   if(matrix.supporting){
-    const sampleLabel=node('label',t(['比较样本','Comparison sample']),'mp-rank-axis-label');
-    const selector=node('select');
-    for(const [name,title] of [['proof',['共同证明','Common proofs']],['supporting',['辅助研究','Supporting research']]]){
-     const option=node('option',t(title));option.value=name;selector.append(option);
-    }
-    selector.value=sample;
-    selector.addEventListener('change',()=>{sample=selector.value;renderSample()});
-    sampleLabel.append(selector);toolbar.append(sampleLabel);
+   function addSwitch(label,choices,current,onChange){
+    const wrapper=node('div',undefined,'control-group');
+    const group=node('div',undefined,'segmented');
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label',t(label));
+    const buttons=choices.map(([value,text])=>{
+     const button=node('button',t(text));
+     button.type='button';
+     button.setAttribute('aria-pressed',String(value===current));
+     button.addEventListener('click',()=>{
+      if(button.getAttribute('aria-pressed')==='true')return;
+      for(const option of buttons)option.setAttribute('aria-pressed',String(option===button));
+      onChange(value);
+     });
+     return button;
+    });
+    group.append(...buttons);
+    wrapper.append(node('span',t(label),'control-name'),group);
+    toolbar.append(wrapper);
    }
-   const label=node('label',t(['热图排列','Heatmap order']),'mp-rank-axis-label');
-   label.style.margin='0';
-   const picker=node('select');
-   for(const [value,title] of [
-    ['release',['厂商／世代','Provider / generation']],
-    ['strict',['SMC 排名','SMC standings']]
-   ]){
-    const option=node('option',t(title));
-    option.value=value;
-    picker.append(option);
-   }
-   label.append(picker);
-   toolbar.append(label);
    const heatmap=node('div');
    const reference=node('div');
    function renderOrder(){
     const {matrix,standings,release,state}=samplesByOrder[sample];
     const grouped=ordering==='release';
     const selected=grouped?{...matrix,models:release.models}:standings;
-    heatmap.replaceChildren(renderHeatmap(selected,t,node,state,grouped?release.groups:null));
+    heatmap.replaceChildren(...(selected.models.length>1?[renderHeatmap(selected,t,node,state,grouped?release.groups:null)]:[]));
    }
    function renderSample(){
     const {matrix,standings,state}=samplesByOrder[sample];
-    note.textContent=t(sample==='supporting'?[
+    const descriptions={overall:[
+     `合并 ${samples.proof.tasks} 道共同证明与 ${samples.supporting?.tasks??0} 道辅助研究。`,
+     `Combines ${samples.proof.tasks} common proofs and ${samples.supporting?.tasks??0} supporting research tasks.`
+    ],supporting:[
      `${matrix.tasks} 道辅助研究 · ${matrix.goals} 个目标 · 命题拓展和想法手稿化各一道。`,
      `${matrix.tasks} supporting research tasks · ${matrix.goals} goals · one extension and one idea-to-manuscript task.`
-    ]:[
+    ],proof:[
      `${matrix.tasks} 道共同证明 · ${matrix.goals} 个目标。点选配对查看覆盖和三轮研究路线判断。`,
      `${matrix.tasks} common proofs · ${matrix.goals} goals. Select a pair for coverage and the three-round research comparison.`
+    ]};
+    note.textContent=t(descriptions[sample]);
+    if(matrix.fixedSample)note.textContent+=' '+t([
+     '各题等权，题内各目标等权。缺少可比较路线的目标贡献为 0，仍计入分母。',
+     'Tasks are equally weighted, as are goals within each task. Goals without comparable routes stay in the denominator and contribute zero.'
     ]);
     if(matrix.models.length<matrix.settledCount)note.textContent+=' '+t([
-     `路线对照已覆盖 ${matrix.models.length}/${matrix.settledCount} 个已结算配置。`,
-     `Route comparisons cover ${matrix.models.length}/${matrix.settledCount} settled configurations.`
+     `路线对照已覆盖所选配置中的 ${matrix.models.length}/${matrix.settledCount} 个。`,
+     `Route comparisons cover ${matrix.models.length}/${matrix.settledCount} selected configurations.`
     ]);
     renderOrder();
-    reference.replaceChildren(renderRouteComparison(standings,t,node,state));
+    reference.replaceChildren(standings.models.length>1?renderRouteComparison(standings,t,node,state):
+     node('p',t(['至少选择两个有路线数据的模型。','Select at least two models with route data.']),'mp-coverage-note'));
    }
-   picker.value=ordering;
-   picker.addEventListener('change',()=>{ordering=picker.value;renderOrder()});
+   const sampleChoices=Object.keys(samples).map(name=>[name,sampleLabels[name]]);
+   if(sampleChoices.length>1){
+    addSwitch(['比较样本','Comparison sample'],sampleChoices,sample,value=>{sample=value;renderSample()});
+   }
+   addSwitch(['热图排列','Heatmap order'],[
+    ['release',['厂商／世代','Provider / generation']],
+    ['strict',['SMC 排名','SMC standings']]
+   ],ordering,value=>{ordering=value;renderOrder()});
    renderSample();
    panel.replaceChildren(note,toolbar,heatmap,reference);
-   renderedLang=lang;
   }};
  }
 
@@ -819,14 +862,14 @@
    id,label:{zh:name[0],en:name[1]},description:{zh:description[0],en:description[1]}
   }));
   const metrics=Object.fromEntries(models.map(model=>[model.id,Object.fromEntries(axes.map(({id})=>{
-   const observation=rows.get(model.id)?.axes[id];
+   const row=rows.get(model.id),observation=row?.axes[id],observed=row?(row.observed??planned):0;
    const usesResearch=!!combined&&id!=='route_check';
    const research=usesResearch?combined.rows.get(model.id)?.axes[id]:null;
    const exact=(usesResearch?research?.value:observation?.value)??null;
    return [id,{exact,lower:exact??0,upper:exact??100,confirmed:exact??0,
     state:exact===null?'review_pending':'reviewed',observation,research,usesResearch,
-    coverage:{unit:'style_observation',reviewed:(observation?planned:0)+Number(research?.research_role!=null),
-     planned:planned+Number(usesResearch)},axis:id}];
+    coverage:{unit:'style_observation',reviewed:observed+Number(research?.research_role!=null),
+     planned:planned+Number(usesResearch)},axis:id,observed}];
   }))]));
   const messages={title:label,description:[
     '共同 '+planned+' 道证明 · '+coverageLabel+' 个配置已细审 · 各轴 0–100',
@@ -862,12 +905,13 @@
   return {id:'exploration',label,overviewEntry,maximum:100,ticks:[20,40,60,80,100],axes,metrics,messages,
    combined:!!combined,format:combined?value=>String(Math.round(value)):undefined,
    coverage(metric,lang){
-    const {observation,research,usesResearch}=metric,english=lang==='en',check=metric.axis==='route_check';
+    const {observation,research,usesResearch,observed}=metric,english=lang==='en',check=metric.axis==='route_check';
     const parts=[];
     if(observation){
      const {main,support,unresolved,refuted}=observation;
      parts.push(...(english?[main+(check?' revised':' main'),support+(check?' checked':' supporting'),planned+' tasks']:
       [(check?'修正 ':'主线 ')+main,(check?'核查 ':'辅助 ')+support,planned+' 题']));
+     if(observed<planned)parts.push(english?observed+'/'+planned+' finals reviewed':observed+'/'+planned+' 份终稿已评');
      if(unresolved)parts.push(english?unresolved+' unclosed':'未闭合 '+unresolved);
      if(refuted)parts.push(english?refuted+' refuted':'已反驳 '+refuted);
     }else if(usesResearch)parts.push(english?'Proof evidence incomplete':'共同证明证据未齐');
@@ -882,6 +926,8 @@
    legend(model,lang){
     if(!rows.has(model.id))return combined?(lang==='en'?'Proof evidence incomplete':'共同证明证据未齐'):
      (lang==='en'?'Style review pending':'风格待细审');
+    const observed=rows.get(model.id).observed??planned;
+    if(observed<planned)return observed+'/'+planned+(lang==='en'?' finals reviewed':' 份终稿已评');
     if(combined&&axes.every(({id})=>metrics[model.id][id].exact!==null))
      return lang==='en'?'10 proofs + 1 research study':'十道证明 ＋ 一项研究';
     return planned+'/'+planned+(lang==='en'?' reviewed tasks':' 题已细审');

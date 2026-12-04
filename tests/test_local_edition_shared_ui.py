@@ -75,6 +75,10 @@ class LocalSharedUiTests(unittest.TestCase):
                 if edition == config['latest']:
                     self.assertNotEqual(entry['key'], config['versions'][edition]['key'])
                     continue
+                later_edition = tuple(map(int, edition.split('.'))) > (1, 4, 0)
+                if later_edition or entry.get('source') == config['latest']:
+                    self.assertNotIn(edition, config['versions'])
+                    continue
                 self.assertEqual(entry, config['versions'][edition])
                 self.assertEqual((dest / entry['payload']).read_bytes(), (ROOT / 'site' / entry['payload']).read_bytes())
             import re

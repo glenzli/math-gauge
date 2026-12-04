@@ -123,10 +123,11 @@
   if(document.body.classList.contains('timing-page')){document.documentElement.lang=state.lang==='en'?'en':'zh-CN';document.title=t('title')+' · Math Gauge'}
   el('timing-sort').setAttribute('aria-label',t('title')+' · '+t('sort'));
   root.querySelectorAll('[data-timing-sort]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.timingSort===state.sort)));
-  const shared=scale(data.models.flatMap(model=>keys.map(key=>value(model,key))));
+  const models=data.models.filter(model=>window.MG?.modelVisible?.(model.id)!==false);
+  const shared=scale(models.flatMap(model=>keys.map(key=>value(model,key))));
   const modelOrder=(a,b)=>window.MG?.compareModelOrder?.(a.id,b.id)??a.id.localeCompare(b.id);
   const coverageOrder=model=>localTiming&&!grouped&&state.sort!=='lean'&&model.summaries[state.sort].complete_mean_seconds==null?1:0;
-  const ordered=[...data.models].filter(m=>!grouped||keys.some(key=>value(m,key)!=null)).sort((a,b)=>{const x=value(a,state.sort),y=value(b,state.sort);return coverageOrder(a)-coverageOrder(b)||(x==null?(y==null?modelOrder(a,b):1):y==null?-1:x-y||modelOrder(a,b))});
+  const ordered=models.filter(m=>!grouped||keys.some(key=>value(m,key)!=null)).sort((a,b)=>{const x=value(a,state.sort),y=value(b,state.sort);return coverageOrder(a)-coverageOrder(b)||(x==null?(y==null?modelOrder(a,b):1):y==null?-1:x-y||modelOrder(a,b))});
   const chart=el('timing-chart');chart.setAttribute('aria-label',t('chart'));
   const caption=node('div',null,'timing-chart-caption'),legend=node('div',null,'timing-series-legend');
   const seriesTone={total:'median',directed:'weighted',open:'lean'};
@@ -138,8 +139,9 @@
   });
   caption.append(node('span',t('unit')),legend);
   const sharedAxis=axis(shared),body=node('div',null,'timing-chart-body');
-  ordered.forEach(model=>{
+  ordered.forEach((model,index)=>{
    const row=node('div',null,'timing-row');
+   if(index===0&&coverageOrder(model)===0&&value(model,state.sort)!=null)row.classList.add('rank-leader');
    row.dataset.timingModel=model.id;
    row.dataset.provider=model.logo.label;
    row.style.setProperty('--timing-brand',model.theme.color);

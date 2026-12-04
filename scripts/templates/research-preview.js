@@ -328,13 +328,13 @@
     const body = rows.map(({row, rank}) => {
       const scores = modes.map(mode => `<td class="numeric" data-independent-score="${mode}">${tableGrade(gradeFor(row, mode, field), en)}</td>`).join('');
       const components = field ? '' : axisIds.map(axis => `<td class="numeric">${tableGrade(gradeFor(row, 'RMC', axis), en)}</td>`).join('');
-      return `<tr data-model="${esc(row.id)}"><td class="numeric">${rank ?? ''}</td><th scope="row">${esc(row.label)}</th>${scores}${components}<td class="numeric independent-checks">${checkpointCell(row, field, en, axisIds)}</td><td class="numeric">${allChecksCell(row, field, en)}</td></tr>`;
+      return `<tr${rank === 1 ? ' class="rank-leader"' : ''} data-model="${esc(row.id)}"><td class="numeric">${rank ?? ''}</td><th scope="row">${esc(row.label)}</th>${scores}${components}<td class="numeric independent-checks">${checkpointCell(row, field, en, axisIds)}</td><td class="numeric">${allChecksCell(row, field, en)}</td></tr>`;
     }).join('');
     return `<div class="table-wrap"><table class="compact independent-research-ranking${field ? '' : ' overall'}" data-independent-primary="${sort}"><thead><tr><th scope="col">#</th><th scope="col">${en ? 'Model' : '模型'}</th>${headers}${raw.map(label => `<th scope="col" class="numeric">${label} RMC</th>`).join('')}<th scope="col" class="numeric">${en ? 'Checks passed' : '检查点通过'}</th><th scope="col" class="numeric">${en ? 'All checks' : '全项检查'}</th></tr></thead><tbody>${body}</tbody></table></div>`;
   }
   function renderChart(rows, field, models, en, axisIds) {
     const palette = (value, fallback) => /^#[\da-f]{6}$/i.test(value) ? value : fallback;
-    const chart = rows.map(({row}) => {
+    const chart = rows.map(({row, rank}) => {
       const model = models.get(row.id), ink = palette(model?.theme?.ink, '#445b8c');
       const color = palette(model?.theme?.color, ink), provider = model?.logo?.label ?? '';
       const bars = modes.map(mode => {
@@ -345,7 +345,7 @@
       }).join('');
       const checks = [checkpointCell(row, field, en, axisIds), allChecksCell(row, field, en)].filter(Boolean).join(' · ');
       const detail = checks ? `<small class="independent-chart-checks">${esc(checks)}</small>` : '';
-      return `<div class="bar-group" data-model="${esc(row.id)}" data-provider="${esc(provider)}" role="group" aria-label="${esc(row.label)}" style="--model-color:${color};--model-ink:${ink}"><div class="chart-model"><div>${esc(row.label)}${detail}</div></div><div class="metric-bars">${bars}</div></div>`;
+      return `<div class="bar-group${rank === 1 ? ' rank-leader' : ''}" data-model="${esc(row.id)}" data-provider="${esc(provider)}" role="group" aria-label="${esc(row.label)}" style="--model-color:${color};--model-ink:${ink}"><div class="chart-model"><div>${esc(row.label)}${detail}</div></div><div class="metric-bars">${bars}</div></div>`;
     }).join('');
     const ticks = [0,20,40,60,80,100].map(tick => `<span style="left:${tick}%">${tick}</span>`).join('');
     return `<div class="score-figure"><div class="horizontal-score-chart independent-research-chart"><div class="score-x-axis">${ticks}</div>${chart}</div></div>`;

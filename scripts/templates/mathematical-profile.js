@@ -106,10 +106,9 @@
  const strictCreditTasteCompanion=companion=>[strictCreditTasteSchema,itemWeightTasteSchema,externalTasteSchema,additionTasteSchema].includes(companion?.schema);
  const valueTasteCompanion=companion=>companion?.schema===valueTasteSchema||strictCreditTasteCompanion(companion);
  const strictTasteCompanion=companion=>companion?.schema===strictTasteSchema||valueTasteCompanion(companion);
- function validAdditionSources(companion,board){
+ function validAdditionSources(additions,companion,board){
   const keys=(object,fields)=>object&&Object.keys(object).sort().join('|')===[...fields].sort().join('|');
   const hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
-  const additions=companion.native_additions_binding;
   if(!keys(additions,['gemini-4-carbon-medium']))return false;
   const binding=additions['gemini-4-carbon-medium'],parent=binding?.parent;
   return keys(binding,['parent','index_sha256','adoption_sha256','source_kind','legacy_taste_sha256','policy_bindings','human_review'])&&
@@ -124,17 +123,20 @@
    binding.policy_bindings.strict_credit===companion.strict_credit_binding?.policy_sha256&&
    binding.policy_bindings.item_weight===companion.item_weight_binding?.policy_sha256;
  }
- function matchesItemWeightSource(companion,board){
+ function matchesItemWeightSource(companion,board,cohort){
   const expected=board?.item_weight_binding,binding=companion.item_weight_binding;
+  const native=board?.native_binding,additions=board?.native_additions_binding;
+  const activeNative=cohort&&Array.isArray(native?.cohort)?{...native,cohort:native.cohort.filter(id=>cohort.has(id))}:native;
+  const activeAdditions=cohort&&additions?Object.fromEntries(Object.entries(additions).filter(([id])=>cohort.has(id))):additions;
   return expected?.version==='0.1.0'&&binding&&Object.keys(expected).length===Object.keys(binding).length&&
    Object.entries(expected).every(([key,value])=>binding[key]===value)&&
    (companion.schema!==externalTasteSchema||board?.schema==='math-gauge.research-board-preview/v6'&&
     JSON.stringify(companion.external_binding)===JSON.stringify(board.external_binding))&&
    (companion.schema!==additionTasteSchema||board?.schema==='math-gauge.research-board-preview/v7'&&
-    validAdditionSources(companion,board)&&
+    validAdditionSources(additions,companion,board)&&
     JSON.stringify(companion.source_binding)===JSON.stringify(board.source_binding)&&
-    JSON.stringify(companion.native_additions_binding)===JSON.stringify(board.native_additions_binding)&&
-    JSON.stringify(companion.native_binding)===JSON.stringify(board.native_binding)&&
+    JSON.stringify(companion.native_additions_binding)===JSON.stringify(activeAdditions)&&
+    JSON.stringify(companion.native_binding)===JSON.stringify(activeNative)&&
     JSON.stringify(companion.external_binding)===JSON.stringify(board.external_binding)&&
     JSON.stringify(companion.dot_binding)===JSON.stringify(board.dot_binding)&&
     Object.keys(companion).every(key=>['schema','edition','base_edition','source_stages','source_binding','policy_sha256',
@@ -370,7 +372,9 @@
    const descriptions=valueTasteCompanion(companion)?valueDescriptions:versionedDescriptions;
    const blended=strict||companion?.schema==='math-gauge.independent-research-abilities/v3';
    const strictSources=!strict||companion.taste_blend?.independent_mode==='SMC'&&companion.taste_blend?.legacy_component_version==='0.2.0';
-   const weightSource=![itemWeightTasteSchema,externalTasteSchema,additionTasteSchema].includes(companion?.schema)||matchesItemWeightSource(companion,data.research_preview);
+   const cohort=data.benchmark_version==='1.4.1'?new Set(data.models.map(model=>model.id)):null;
+   const weightSource=![itemWeightTasteSchema,externalTasteSchema,additionTasteSchema].includes(companion?.schema)||
+    matchesItemWeightSource(companion,data.research_preview,cohort);
    const byModel=strictSources&&weightSource&&(blended||companion?.schema==='math-gauge.independent-research-abilities/v2')&&companion.edition==='1.3.0'&&
     companion.source_stages?.[stage]===(revised?'revision-inclusive':'first-answer')?companion.by_model:null;
    const weight=companion?.taste_blend?.legacy_percent;
@@ -567,7 +571,8 @@
     const scale=node('div',undefined,'mp-rank-scale'),ticks=node('div',undefined,'mp-rank-ticks'),rows=node('ol',undefined,'mp-rank-rows');
     scale.setAttribute('aria-hidden','true');ticks.append(...[0,20,40,60,80,100].map(n=>node('span',String(n))));scale.append(ticks);
     for(const {model,metric,rank} of ranked){
-     const row=node('li',undefined,'mp-rank-row'),track=node('div',undefined,'mp-rank-track'),bar=node('span',undefined,'mp-rank-bar');
+     const row=node('li',undefined,'mp-rank-row'+(rank===1?' rank-leader':''));
+     const track=node('div',undefined,'mp-rank-track'),bar=node('span',undefined,'mp-rank-bar');
      row.dataset.profileBarModel=model.id;row.dataset.profileBarRank=String(rank);
      row.style.setProperty('--mp-model-color',model.theme?.color||brand(model).color);
      track.setAttribute('aria-hidden','true');bar.style.width=metric.exact+'%';track.append(bar);
@@ -738,7 +743,7 @@ button.append(identity);focusEvents(button,id);button.addEventListener('click',(
    signature='';render();return true;
   }
   function buildControls(){
-   controls.clear();checkboxes.clear();const target=el('controls');const items=[];for(const key of ['leader','brands','clear']){const button=node('button',undefined,'mp-preset');button.type='button';button.dataset.profilePreset=key;button.addEventListener('click',()=>setSelection(key==='leader'?[models[0].id]:key==='brands'?representatives(models,compare):[]));controls.set(key,button);items.push(button)}target.replaceChildren(...items);
+   controls.clear();checkboxes.clear();const target=el('controls');const items=[];for(const key of ['leader','brands','clear']){const button=node('button',undefined,'mp-preset');button.type='button';button.dataset.profilePreset=key;button.addEventListener('click',()=>setSelection(key==='leader'?models.slice(0,1).map(model=>model.id):key==='brands'?representatives(models,compare):[]));controls.set(key,button);items.push(button)}target.replaceChildren(...items);
    const groups=new Map();for(const model of models){const style=brand(model);if(!groups.has(style.key))groups.set(style.key,{style,models:[]});groups.get(style.key).models.push(model)}
    const choices=[];for(const {style,models:members}of groups.values()){const fieldset=node('fieldset',undefined,'mp-choice-group'),legend=node('legend',style.label);fieldset.append(legend);
     for(const model of members){const label=node('label',undefined,'mp-choice');label.style.setProperty('--mp-brand',style.color);label.title=model.label;const checkbox=node('input');checkbox.type='checkbox';checkbox.value=model.id;checkbox.setAttribute('aria-label',model.label);checkbox.addEventListener('change',()=>{const next=new Set(selected);if(checkbox.checked)next.add(model.id);else next.delete(model.id);setSelection(next)});checkboxes.set(model.id,checkbox);label.append(checkbox);appendLogo(label,model);label.append(node('span',model.label,'mp-choice-name'));fieldset.append(label)}choices.push(fieldset);
@@ -750,7 +755,15 @@ button.append(identity);focusEvents(button,id);button.addEventListener('click',(
    if(data.benchmark_version==='1.4.0'&&url.searchParams.get('profile-project')==='open-proofs')url.searchParams.delete('profile-project');
    if(url.href!==win.location.href)win.history.replaceState(win.history.state,'',url.href);
    const query=url.search,nextStage=stageFor(data,query);
-   if(nextStage!==stage){const next=prepare(data,compare,nextStage);if(next){stage=nextStage;({models,axes,profile}=next);overviewAxes=axes;byId.clear();for(const model of models)byId.set(model.id,model);pinned=null;hovered=null;keyboard=null;buildControls();signature=''}}
+   if(nextStage!==stage){
+    const next=prepare(data,compare,nextStage);
+    if(next){stage=nextStage;prepared=next;({axes,profile}=next);overviewAxes=axes;}
+   }
+   const visible=prepared.models.filter(model=>display?.modelVisible?.(model.id)!==false);
+   if(visible.length!==models.length||visible.some((model,index)=>model!==models[index])){
+    models=visible;byId.clear();for(const model of models)byId.set(model.id,model);
+    pinned=null;hovered=null;keyboard=null;buildControls();signature='';
+   }
    if(stageSwitch)stageSwitch.checked=stage==='revision';
    lang=new URLSearchParams(query).get('lang')==='en'?'en':'zh';selected=readSelection(query,models,compare);
    const requested=url.searchParams.get('profile-project');
@@ -787,7 +800,7 @@ button.append(identity);focusEvents(button,id);button.addEventListener('click',(
     el('review').textContent=t('review');
     el('meanings').hidden=true;
     for(const pane of Object.values(views.panes))pane.hidden=true;
-    comparison.render(lang);
+    comparison.render(lang,display?.modelVisible,display?.filterEnabled?display.modelSelection().ids.size:undefined);
     return;
    }
    if(!selected.includes(pinned))pinned=null;if(!selected.includes(hovered))hovered=null;if(!selected.includes(keyboard))keyboard=null;
