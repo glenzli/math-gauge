@@ -4,7 +4,7 @@
 
 **Measure the capability, not just the answer.**
 
-Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lean 形式化和数学研究任务。当前评测版本为 **[1.4.0](docs/scoring-guide.md#140-评测口径)**。最新已发布题包为 **[1.0.0](https://github.com/glenzli/math-gauge/releases/tag/v1.0.0)**。
+Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lean 形式化和数学研究任务。当前评测版本为 **[1.4.1](docs/scoring-guide.md#141-评测口径)**。最新已发布题包为 **[1.0.0](https://github.com/glenzli/math-gauge/releases/tag/v1.0.0)**。
 
 [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh) · [完整结果](docs/results.md) · [公开题目](cases/README.md) · [运行指南](docs/harness-guide.md)
 
@@ -34,7 +34,7 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 | 独立开放研究 | 10 | 在同一研究会话中连续交付三稿，考察数学品味、研究能力和自审取舍。 |
 | 开放证明 | 10 | 五道独立证明题，分别核验有效进展、核心结题和交付。 |
 
-1.4.0 共有 **45 个逻辑任务、41 个数学家族、50 次规定交付**。其中有 39 道基础初答题、三轮整章 Lean 自查、三轮独立开放研究和五道开放证明。各模型选定的中性续答另计。公开题 20 道，非公开题 25 道。
+1.4.1 沿用 **45 个逻辑任务、41 个数学家族、50 次规定交付**。其中有 39 道基础初答题、三轮整章 Lean 自查、三轮独立开放研究和五道开放证明。各模型选定的中性续答另计。公开题 20 道，非公开题 25 道。
 
 可以从一道[矩阵估计想法的手稿化任务](cases/manuscript-completion/MG-MCP003/task.md)读起。题目目录附分项与选题依据。 [公开题目](cases/README.md) · [选题说明](docs/selection.md)
 
@@ -46,35 +46,33 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 | **RMC · Reliable Mathematical Capability** | 在有效成果上扣除错误断言、误判等造成的损失，衡量可靠的数学成果。 |
 | **MC · Mathematical Capability** | 只计经过核实的有效数学贡献，包括未完成任务中的有效进展。 |
 
-三种分数使用同一批按规则选定的答卷，均以 **100 分为满分**，未测项保留未知范围。基础题采用规则内首次正常交卷。没有正常交卷时，MC 可计经核实的截止前原成果，RMC 与 SMC 为 0。
+三种分数使用同一批按规则选定的答卷，均以 **100 分为满分**，未测项保留未知范围。1.4.1 的有效补交稿可评 MC 与 RMC，SMC 记 0。收卷窗结束仍无有效终稿，该项三分均为 0。继承的答卷保留其实际运行和接纳规则。
 
 非 Lean 基础题中，任一分数确认未满的题续答一次，三种分数均按 **80% 首答＋20% 续答**折算。独立开放研究先按**数学品味与研究能力 2∶1**合成，再计入总分。 [规则与评分索引](docs/scoring-guide.md) · [续答规则](protocol/neutral-revision.md)
 
 ## 当前结果
 
-1.4.0 榜单列出 **20 个已结算配置**，默认按 SMC 排序。榜单汇总分类成绩和十一轴数学画像。路线对照包括 12 道共同证明、2 道辅助研究，以及同一独立研究题的三轮推进。结果经 AI 审核，部分由人工抽审。 [完整结果](docs/results.md) · [审核方式](docs/review-process.md)
+1.4.1 收录 **20 个已结算配置**，结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
 
-数学画像内的[探索取向](protocol/exploration-orientation.md)沿用模型多选和高亮，描述模型在同一三轮研究中的数学选择。成本区可切换美元与 Token，并比较参考费用、开放／定向任务的用量分配及等时限证明的每题消耗。[用量与参考成本](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=zh#resource-comparison)
+### 总榜
 
-[![Math Gauge 中文总榜](docs/screenshots/leaderboard-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
+截图选择**近期模型**和**各型号最高已测档位**，共 12 个配置，按 SMC 排序。
 
-<details>
-<summary>成本与耗时截图</summary>
+[![Math Gauge 1.4.1 总榜，近期模型与最高已测档位](docs/screenshots/leaderboard-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest#leaderboard)
 
-两图的纵轴均为 SMC。 [成本口径](docs/cost-reference.md) · [计时口径](docs/answer-timings.md)
+### 数学画像
 
-[![Math Gauge 中文成本与 SMC 前沿](docs/screenshots/cost-frontier-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?lang=zh&cost-axis=cost&cost-score=strict#cost-frontier)
+十一轴总览对照五家厂商各自的 SMC 首名。
 
-[![Math Gauge 中文耗时与 SMC 前沿](docs/screenshots/time-frontier-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?lang=zh&cost-axis=time&cost-score=strict#cost-frontier)
+[![Math Gauge 1.4.1 十一轴数学画像](docs/screenshots/mathematical-profile-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest#mathematical-profile)
 
-</details>
+### 耗时与成绩
 
-<details>
-<summary>十一轴数学画像</summary>
+横轴是 22 个固定样本的全部均时，纵轴是总榜 SMC，虚线标出 Pareto 前沿。 [计时口径](docs/answer-timings.md)
 
-[![Math Gauge 十一轴数学画像](docs/screenshots/mathematical-profile-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=zh#mathematical-profile)
+[![Math Gauge 1.4.1 耗时与 SMC 前沿](docs/screenshots/time-frontier-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest&cost-axis=time&cost-score=strict#cost-frontier)
 
-</details>
+全部配置、分类成绩、数学风格、路线对照和用量与参考成本可在网站切换查看。 [打开交互榜单](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh)
 
 ## 本地查看与运行评测
 

@@ -4,7 +4,7 @@
 
 **Measure the capability, not just the answer.**
 
-Math Gauge evaluates models on written proofs, Lean formalization and mathematical research. The current assessment edition is **[1.4.0](docs/scoring-guide.md#edition-140)**. The latest published task distribution is **[1.0.0](https://github.com/glenzli/math-gauge/releases/tag/v1.0.0)**.
+Math Gauge evaluates models on written proofs, Lean formalization and mathematical research. The current assessment edition is **[1.4.1](docs/scoring-guide.md#edition-141)**. The latest published task distribution is **[1.0.0](https://github.com/glenzli/math-gauge/releases/tag/v1.0.0)**.
 
 [Live leaderboard](https://glenzli.com/benchmarks/math-gauge/?lang=en) · [Full results](docs/results.md) · [Public tasks](cases/README.md) · [Harness guide](docs/harness-guide.md)
 
@@ -34,7 +34,7 @@ Over the course of this work, I moved from mainly using Gemini and Claude to GPT
 | Independent open research | 10 | Three successive manuscripts in one research session, assessing mathematical taste, research capacity and self-review. |
 | Open proofs | 10 | Five standalone proof tasks with separate checks for verified progress, core resolution and delivery. |
 
-Edition 1.4.0 has **45 logical tasks, 41 mathematical families and 50 prescribed deliveries**. This includes 39 base answers, three whole-chapter Lean self-checks, three independent research manuscripts and five open proofs. Selected neutral revisions are additional. Of the 45 logical tasks, 20 are public and 25 are nonpublic.
+Edition 1.4.1 retains **45 logical tasks, 41 mathematical families and 50 prescribed deliveries**. This includes 39 base answers, three whole-chapter Lean self-checks, three independent research manuscripts and five open proofs. Selected neutral revisions are additional. Of the 45 logical tasks, 20 are public and 25 are nonpublic.
 
 For a first example, read the [matrix-estimate idea-to-manuscript task](cases/manuscript-completion/MG-MCP003/task.md). The catalog and selection notes explain the subcategories and task choices. [Public tasks](cases/README.md) · [Selection rationale](docs/selection.md)
 
@@ -46,35 +46,33 @@ For a first example, read the [matrix-estimate idea-to-manuscript task](cases/ma
 | **RMC · Reliable Mathematical Capability** | Reliable mathematical work after deductions for false claims, misjudgments and related errors. |
 | **MC · Mathematical Capability** | Verified positive mathematical contributions, including valid progress on unfinished tasks. |
 
-All three scores use the same answers selected by the rules and a **100-point scale**. Unrun tasks retain unknown ranges. The base suite uses the first normal final allowed by the rules. If no normal final is submitted, verified original work present by the cutoff can earn MC, while RMC and SMC are zero.
+All three scores use the same answers selected by the rules and a **100-point scale**. Unrun tasks retain unknown ranges. Valid late submissions in 1.4.1 can earn MC and RMC and receive zero SMC. If the collection window closes without a valid final, all three scores for that delivery are zero. Inherited results retain their actual execution and admission conditions.
 
 A non-Lean base task gets one neutral revision when any of its three scores is confirmed below full credit. Each score then uses **80% of the first answer plus 20% of the revision**. Independent open research combines **mathematical taste and research capacity at 2:1** before entering the overall score. [Scoring guide](docs/scoring-guide.md#english) · [Revision protocol](protocol/neutral-revision.md)
 
 ## Current results
 
-The 1.4.0 leaderboard lists **20 settled configurations** and ranks by SMC by default. It includes category results and eleven-axis profiles. Route comparisons cover 12 common proofs, two supporting research tasks and three rounds of the same independent study. Adopted results use AI review with some human spot checks. [Full results](docs/results.md) · [Review process](docs/review-process.md)
+Edition 1.4.1 covers **20 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
 
-The [exploration orientation](protocol/exploration-orientation.md#exploration-orientation) describes mathematical choices across the three-round study and shares the profile’s model selection controls. The resource views compare dollars and tokens, their allocation to open and directed tasks, and consumption on proofs with the same time limit. [Token use and reference cost](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=en#resource-comparison)
+### Overall leaderboard
 
-[![Math Gauge English leaderboard](docs/screenshots/leaderboard-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?lang=en)
+The chart shows **recent models at their highest tested effort**, with 12 configurations ranked by SMC.
 
-<details>
-<summary>Cost and timing screenshots</summary>
+[![Math Gauge 1.4.1 leaderboard, recent models at highest tested effort](docs/screenshots/leaderboard-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest#leaderboard)
 
-Both plots show SMC on the vertical axis. [Cost method](docs/cost-reference.md) · [Timing method](docs/answer-timings.md)
+### Mathematical profile
 
-[![Math Gauge English cost–SMC frontier](docs/screenshots/cost-frontier-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?lang=en&cost-axis=cost&cost-score=strict#cost-frontier)
+The eleven-axis overview compares the highest-SMC configuration from each of five providers.
 
-[![Math Gauge English time–SMC frontier](docs/screenshots/time-frontier-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?lang=en&cost-axis=time&cost-score=strict#cost-frontier)
+[![Math Gauge 1.4.1 eleven-axis mathematical profile](docs/screenshots/mathematical-profile-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest#mathematical-profile)
 
-</details>
+### Time versus score
 
-<details>
-<summary>Eleven-axis mathematical profile</summary>
+The chart plots mean time across 22 fixed samples against overall SMC. The dashed line marks the Pareto frontier. [Timing method](docs/answer-timings.md)
 
-[![Math Gauge eleven-axis mathematical profile](docs/screenshots/mathematical-profile-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.0&lang=en#mathematical-profile)
+[![Math Gauge 1.4.1 time–SMC frontier](docs/screenshots/time-frontier-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest&cost-axis=time&cost-score=strict#cost-frontier)
 
-</details>
+The website has all configurations, category scores, mathematical styles, route comparisons, token use and reference costs. [Open the interactive leaderboard](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en)
 
 ## Viewing locally and running the assessment
 
