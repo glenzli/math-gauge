@@ -4,8 +4,10 @@
  const root=document.getElementById('answer-times');if(!root)return;
  const data=JSON.parse(document.getElementById('timing-reference-data').textContent);
  data.models=data.models.filter(model=>model.presentation_eligibility?.ranked!==false);
- const localTiming=data.benchmark_version==='1.4.0';
+ const localTiming=/^1\.4\.[01]$/.test(data.benchmark_version);
  const grouped=localTiming&&data.resource_groups==='open-directed/v1';
+ const retries=window.MGRetryResources;
+ retries?.mount(root.querySelector('.timing-head'));
  const keys=grouped?['total','directed','open']:localTiming?['regular','open','lean']:['lean','weighted','median'];
  const validSort=key=>{
   const metric=grouped&&['regular','lean'].includes(key)?'directed':key;
@@ -70,6 +72,11 @@
          'Shared samples include adopted continuations. Two Opus 5.5 Max external retests use measured durations, and the timed-out proof uses its three-hour limit. Clocks use the recorded effective answer intervals.'],
   noSamples:['暂无计时齐全的任务组。','No task group has complete timing yet.']
  });
+ if(retries)Object.assign(messages,{
+  other:['收卷计入所属作答。含重试时，定向样本最多加计一次前次有效作答。开放样本取采用作答和该次规则内收卷。','Collection is part of its attempt. The retry view adds at most one preceding effective attempt per directed sample. Open samples use their adopted attempt and its eligible collection.'],
+  retryKey:['虚线：重试增量','Dashed: retry increment'],
+  retryMissing:['重试计时有缺口，显示已知耗时。','Retry clocks are incomplete. Shows recorded time.']
+ });
  const el=id=>document.getElementById(id),t=key=>messages[key][state.lang==='en'?1:0];
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
  if(localTiming){
@@ -124,10 +131,12 @@
   el('timing-sort').setAttribute('aria-label',t('title')+' · '+t('sort'));
   root.querySelectorAll('[data-timing-sort]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.timingSort===state.sort)));
   const models=data.models.filter(model=>window.MG?.modelVisible?.(model.id)!==false);
-  const shared=scale(models.flatMap(model=>keys.map(key=>value(model,key))));
+  const selected=models.map(model=>retries?.timing(model)??model);
+  const adopted=new Map(models.map(model=>[model.id,retries?.timing(model,false)??model]));
+  const shared=scale(models.flatMap(model=>keys.map(key=>value(retries?.timing(model,true)??model,key))));
   const modelOrder=(a,b)=>window.MG?.compareModelOrder?.(a.id,b.id)??a.id.localeCompare(b.id);
   const coverageOrder=model=>localTiming&&!grouped&&state.sort!=='lean'&&model.summaries[state.sort].complete_mean_seconds==null?1:0;
-  const ordered=models.filter(m=>!grouped||keys.some(key=>value(m,key)!=null)).sort((a,b)=>{const x=value(a,state.sort),y=value(b,state.sort);return coverageOrder(a)-coverageOrder(b)||(x==null?(y==null?modelOrder(a,b):1):y==null?-1:x-y||modelOrder(a,b))});
+  const ordered=selected.filter(m=>!grouped||keys.some(key=>value(m,key)!=null)).sort((a,b)=>{const x=value(a,state.sort),y=value(b,state.sort);return coverageOrder(a)-coverageOrder(b)||(x==null?(y==null?modelOrder(a,b):1):y==null?-1:x-y||modelOrder(a,b))});
   const chart=el('timing-chart');chart.setAttribute('aria-label',t('chart'));
   const caption=node('div',null,'timing-chart-caption'),legend=node('div',null,'timing-series-legend');
   const seriesTone={total:'median',directed:'weighted',open:'lean'};
@@ -138,6 +147,7 @@
    swatch.setAttribute('aria-hidden','true');item.append(swatch,node('span',t(key)));legend.append(item)
   });
   caption.append(node('span',t('unit')),legend);
+  if(retries?.enabled())legend.append(node('span',t('retryKey')));
   const sharedAxis=axis(shared),body=node('div',null,'timing-chart-body');
   ordered.forEach((model,index)=>{
    const row=node('div',null,'timing-row');
@@ -169,7 +179,9 @@
     if(localTiming&&!grouped&&key==='open')cell.style.setProperty('--timing-series-color',openTone);
     cell.dataset.metric=key;cell.dataset.scaleMax=String(shared.maximum);cell.dataset.seconds=seconds==null?'':String(seconds);cell.setAttribute('role','group');cell.setAttribute('aria-label',t(key));
     const track=node('div',null,'timing-track');track.style.setProperty('--timing-grid-step',(shared.step/shared.maximum*100)+'%');track.setAttribute('aria-hidden','true');
-    if(seconds!=null){const fill=node('div',null,'timing-fill');fill.style.width=(seconds/60/shared.maximum*100)+'%';track.append(fill)}
+    const base=value(adopted.get(model.id),key);
+    if(base!=null){const fill=node('div',null,'timing-fill');fill.style.width=(base/60/shared.maximum*100)+'%';track.append(fill)}
+    if(retries?.enabled())retries.extend(track,base,seconds,shared.maximum*60);
     const usesUpperBound=key==='lean'&&chapterUpperBound(model)!=null;
     const readout=node('span',null,'timing-readout'),short=t(usesUpperBound?'upperBound':key+'Short');
     const samples=localTiming?model.summaries[key]:null;
@@ -180,7 +192,11 @@
      cell.setAttribute('aria-label',t(key)+' · '+label);
      readout.title=label;
     }
-    readout.append(node('small',short+coverage),node('span',duration(seconds),'timing-number'));
+    const missing=samples?.retry_clock_complete===false;
+    const summary=retries?.describe(base,seconds,v=>duration(v)+' '+t('unit'),missing);
+    if(summary)readout.title=summary;
+    if(missing)cell.setAttribute('aria-description',t('retryMissing'));
+    readout.append(node('small',short+coverage),node('span',(missing&&seconds!=null?'≈ ':'')+duration(seconds),'timing-number'));
     if(usesUpperBound){readout.title=t('chapterUpperBound');cell.setAttribute('aria-label',t('chapterUpperBound'))}
     cell.append(track,readout);bars.append(cell);
    });row.append(bars);body.append(row);
@@ -207,5 +223,6 @@
  }
  root.querySelectorAll('[data-timing-sort]').forEach(button=>button.addEventListener('click',()=>{const u=new URL(location.href);u.searchParams.set('sort-time',button.dataset.timingSort);history.replaceState(null,'',u);render()}));
  document.querySelectorAll('[data-timing-language]').forEach(b=>b.onclick=()=>{const u=new URL(location.href);u.searchParams.set('lang',b.dataset.timingLanguage);history.replaceState(null,'',u);render()});
+ if(retries)window.addEventListener(retries.event,render);
  window.addEventListener('mg:updated',render);window.addEventListener('popstate',render);render();
 })();

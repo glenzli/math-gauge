@@ -16,6 +16,16 @@
     `Time uses ${sample.directed_timing_items} directed samples and one open proof with a verified complete solution. Usage and scores cover all directed tasks and that open proof, which retains its original weight of ${sample.open_proof_weight} points.`]
   : [`耗时取 ${sample.directed_timing_items} 个定向样本。用量和产出汇总全部定向任务。`,
     `Time uses ${sample.directed_timing_items} directed samples. Usage and scores cover all directed tasks.`];
+ const collectionNote = data.collection_basis === 'directed-retries-and-adopted-open'
+  ? [' 定向题最多计最后两次有效作答。开放题计采用作答和该次规则内收卷。尾段缺回执按已记录消耗近似。',
+    ' Directed tasks count up to the last two effective attempts. Open tasks use their adopted attempt and its eligible collection. Estimates use recorded resources when a tail receipt is missing.']
+  : data.collection_basis === 'last-two-effective-attempts'
+  ? [' 每题最多计最后两次有效作答，收卷归所属作答。回执缺失按已记录消耗估算。',
+    ' Counts up to the last two effective attempts per task, with collection attached to its attempt. Estimates use recorded resources.']
+  : data.collection_basis === 'last-timeout-and-collection'
+  ? [' 超时后开启收卷的题，计最后一次超时作答和紧接的实际收卷消耗。',
+    ' When a timeout opens collection, time and usage include the last timed-out attempt and its subsequent collection activity.']
+  : ['', ''];
  const labels = {
   title: ['雷霆大思考', 'Thunderous thinking'],
   model: ['模型', 'Model'],
@@ -34,8 +44,8 @@
   empty: ['当前筛选下暂无可显示的模型。', 'No configurations match these filters.'],
   hint: [`雷霆值等于相对投入乘以（100 − 加权产出）。产出取 ${weights.rmc}% RMC ＋ ${weights.smc}% SMC，最低计 0。耗时和总 token 各除以其中位数，再按 ${effort.time}∶${effort.tokens} 取加权几何平均。`,
    `The index is relative effort × (100 − weighted output). Output is ${weights.rmc}% RMC and ${weights.smc}% SMC, floored at zero. Effort is the weighted geometric mean of time and total tokens after dividing each by its median, with a ${effort.time}:${effort.tokens} weighting.`],
-  foot: [`${sampleNote[0]} 总 token 汇总已记录的输入（含缓存）与输出。中位数取记录完整的配置。`,
-   `${sampleNote[1]} Total tokens sum recorded input, including cache, and output. Medians use complete configurations.`],
+  foot: [`${sampleNote[0]}${collectionNote[0]} 总 token 汇总已记录的输入（含缓存）与输出。中位数取记录完整的配置。`,
+   `${sampleNote[1]}${collectionNote[1]} Total tokens sum recorded input, including cache, and output. Medians use complete configurations.`],
   capFoot: ['仅列有回执支持的实际触顶事件。', 'Only output caps confirmed by a retained receipt appear here.'],
  };
  let renderKey;
@@ -75,9 +85,6 @@
  body.append(coverage, scroll, foot, capDetails);
  panel.append(head, body);
  anchor.after(panel);
- const link = make('a');
- link.href = '#reasoning-comparison';
- document.querySelector('.resource-chart-links')?.append(link);
 
  const style = make('style');
  style.textContent = `
@@ -184,7 +191,6 @@
   if (key === renderKey) return;
   renderKey = key;
   title.textContent = tr('title');
-  link.textContent = tr('title');
   const groupModels = data.models;
   const ranked = visible.filter(model => groupModels[model.id]).sort((a, b) =>
    groupModels[b.id].index - groupModels[a.id].index || a.label.localeCompare(b.label));

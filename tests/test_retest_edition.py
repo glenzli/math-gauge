@@ -6,6 +6,8 @@ from math_gauge.scoring import (score_first_submission, score_fixed_route_simila
                                 score_retested_local_proofs, score_written_retest_pending_revision)
 from scripts.project_retest_edition import (_check_replacements, add_model_profile_stylesheet,
                                            attach_unsubmitted_reasons, read, selected_delivery)
+from scripts.results_reasoning_comparison import project_reasoning_comparison
+from scripts.results_retry_resources import project_retry_resources
 
 
 class RetestEditionTests(unittest.TestCase):
@@ -104,3 +106,95 @@ class RetestEditionTests(unittest.TestCase):
                    new_scores=dict(capability=0.2, partial=0, strict=0))
         with self.assertRaisesRegex(ValueError, 'contradicts the collection outcome'):
             _check_replacements([row])
+
+    def test_thinking_index_reconciles_collection_before_effort_normalization(self):
+        edition = '1.4.1'
+        categories = ('written', 'lean', 'research')
+        metrics = {name: {'exact': 60} for name in categories}
+        models = [dict(id=mid, retry={'combined': {'metrics': metrics}},
+                       strict={'nonlogical_retry_3': {'metrics': metrics}}) for mid in ('a', 'b')]
+        time = dict(benchmark_version=edition, sample_counts=dict(directed=2, open_proofs=5),
+                    models=[dict(id=mid, summaries={'directed': dict(planned=2, complete_mean_seconds=90)})
+                            for mid in ('a', 'b')])
+        usage = dict(edition=edition, models={mid: {'directed': dict(total_tokens=1000, complete=True)}
+                                             for mid in ('a', 'b')})
+        home = dict(edition=edition, data=dict(benchmark_version=edition, models=models,
+                   active_score={'active_weights': dict.fromkeys((*categories, 'open_problems'), 25)}),
+                   supplemental={'timing-reference-data': time, 'cost-reference-data': {'token_reference': usage}})
+        proof = dict(edition=edition, case_id='solved', models={
+            mid: dict(seconds=120, total_tokens=200, rmc=100, smc=100, usage_complete=True) for mid in ('a', 'b')})
+        open_cap = dict(model_id='a', case_id='solved', scope='open', limit_tokens=100,
+                        elapsed_seconds=20, selected_attempt=False)
+        inputs = dict(home=home, confirmed_caps=[open_cap, dict(open_cap, selected_attempt=True)],
+                      solved_open_proof=proof)
+        base = project_reasoning_comparison(**inputs)
+        result = project_reasoning_comparison(**inputs, collection_adjustments={
+            'a': dict(sample_seconds_delta=30, total_tokens_delta=-300)})
+        self.assertEqual(result['sample'], base['sample'])
+        self.assertEqual(result['models']['a']['output_credit'], base['models']['a']['output_credit'])
+        self.assertEqual(result['models']['a']['mean_seconds'], 110)
+        self.assertEqual(result['models']['a']['total_tokens'], 900)
+        self.assertEqual(result['reference'], dict(mean_seconds=105, total_tokens=1050))
+        self.assertEqual(usage['models']['a']['directed']['total_tokens'], 1000)
+
+        inclusive = project_reasoning_comparison(**inputs, retry_adjustments={
+            'a': dict(sample_seconds_delta=90, total_tokens_delta=300,
+                      timing_complete=True, usage_complete=False)})
+        self.assertEqual(inclusive['sample'], base['sample'])
+        self.assertEqual(inclusive['models']['a']['output_credit'], base['models']['a']['output_credit'])
+        self.assertEqual(inclusive['models']['a']['mean_seconds'], 130)
+        self.assertEqual(inclusive['models']['a']['total_tokens'], 1500)
+        self.assertEqual(inclusive['reference'], dict(mean_seconds=100, total_tokens=1200))
+        self.assertEqual(len(base['confirmed_output_caps']), 2)
+        self.assertEqual(len(inclusive['confirmed_output_caps']), 1)
+        self.assertTrue(inclusive['confirmed_output_caps'][0]['selected_attempt'])
+
+    def test_retry_resources_bound_directed_history_and_keep_open_collection(self):
+        def usage(count):
+            return dict(uncached_input_tokens=count, cached_input_tokens=0, cache_write_input_tokens=0,
+                        output_tokens=0, total_tokens=count, complete=True)
+
+        scopes = ('total', 'directed', 'open')
+        cash = dict(total_usd=10, known_usd=10, status='observed')
+        clocks = dict(planned=2, timed=2, mean_seconds=100, complete_mean_seconds=100)
+        cost = dict(benchmark_version='1.4.1', models=[dict(cash, model_id='a',
+                    cost_breakdown={'directed': cash, 'open': cash})],
+                    token_reference={'models': {'a': dict.fromkeys(scopes, usage(1000))}},
+                    resource_comparison={'models': {}})
+        time = dict(benchmark_version='1.4.1', models=[dict(id='a', summaries=dict.fromkeys(scopes, clocks))])
+        older = dict(seconds=60, usd=2, known_usd=2, usage=usage(200), usage_complete=True, components=None)
+        previous = dict(older, seconds=40, usd=1, known_usd=1, usage=usage(100),
+                        usage_complete=False, usage_tail_only=True)
+        collected = dict(older, seconds=20, usd=0.5, known_usd=0.5, usage=usage(50))
+        unknown = dict(older, seconds=None, usd=None, known_usd=0, usage=None, usage_complete=False)
+        open_previous = dict(older, seconds=90, usd=3, known_usd=3, usage=usage(300), usage_complete=False)
+        entries = [
+            dict(model_id='a', case_id='private-proof', scope='directed', timed=True,
+                 previous=previous, already_in_bill=[older, previous], adopted_corrections=[collected]),
+            dict(model_id='a', case_id='private-open', scope='open', timed=True,
+                 previous=open_previous, already_in_bill=[open_previous], adopted_corrections=[collected]),
+            dict(model_id='a', case_id='private-other', scope='directed', timed=True,
+                 previous=unknown, already_in_bill=[], adopted_corrections=[]),
+        ]
+        baseline = deepcopy((cost, time))
+        projection = project_retry_resources(cost, time, entries)
+        modes = projection['models']['a']
+        adopted = modes['adopted']['total']
+        inclusive = modes['with_retries']['total']
+        self.assertEqual(projection['attempt_limits'], {'directed': 2, 'open': 1})
+        self.assertEqual((adopted['cost']['total_usd'], adopted['usage']['total_tokens']), (5, 500))
+        self.assertEqual((inclusive['cost']['total_usd'], inclusive['usage']['total_tokens']), (6, 600))
+        self.assertEqual(adopted['timing']['complete_mean_seconds'], 120)
+        self.assertEqual(inclusive['timing']['mean_seconds'], 140)
+        self.assertEqual(inclusive['timing']['planned'], 2)
+        self.assertIsNone(inclusive['timing']['complete_mean_seconds'])
+        self.assertEqual(inclusive['cost']['status'], 'estimated')
+        self.assertFalse(inclusive['usage']['complete'])
+        self.assertEqual(modes['adopted']['open'], modes['with_retries']['open'])
+        self.assertEqual(modes['with_retries']['open']['usage']['total_tokens'], 750)
+        self.assertEqual(modes['with_retries']['open']['timing']['complete_mean_seconds'], 110)
+        recorded = project_retry_resources(cost, time, entries[:2])['models']['a']['with_retries']['total']['usage']
+        self.assertFalse(recorded['complete'])
+        self.assertTrue(recorded['display_recorded_total'])
+        self.assertNotIn('private-', str(projection))
+        self.assertEqual((cost, time), baseline)

@@ -77,7 +77,7 @@ def _include_solved_open(rows, proof, *, timed_items, directed_weight, open_weig
 
 
 def _calculate_index(rows):
-    reference = [row for row in rows.values() if row["usage_complete"]]
+    reference = [row for row in rows.values() if row["usage_complete"] and row.get("timing_complete", True)]
     if not reference:
         return None
 
@@ -96,7 +96,7 @@ def _calculate_index(rows):
     return dict(mean_seconds=time_reference, total_tokens=token_reference)
 
 
-def _cap_receipts(events, models, solved_case):
+def _cap_receipts(events, models, solved_case, *, include_earlier_open):
     fields = ("model_id", "limit_tokens", "elapsed_seconds", "selected_attempt")
     projected = []
     for event in events:
@@ -109,13 +109,17 @@ def _cap_receipts(events, models, solved_case):
         if (event["model_id"] not in models or event["scope"] not in ("directed", "open")
                 or type(event["selected_attempt"]) is not bool):
             raise ValueError("Invalid adopted attempt or task group in the cap evidence")
-        if event["scope"] == "directed" or event["case_id"] == solved_case:
+        if event["scope"] == "directed" or (event["case_id"] == solved_case and
+                                              (event["selected_attempt"] or include_earlier_open)):
             projected.append({key: event[key] for key in fields})
     return projected
 
 
-def project_reasoning_comparison(*, home, confirmed_caps, solved_open_proof=None):
-    """Use directed-task summaries and add a solved open proof only as a common sample."""
+def project_reasoning_comparison(*, home, confirmed_caps, solved_open_proof=None,
+                                 collection_adjustments=None, retry_adjustments=None):
+    """Apply verified attempt resources to the fixed sample before normalizing effort."""
+    if collection_adjustments is not None and retry_adjustments is not None:
+        raise ValueError("Use one attempt basis for the thinking index")
     data = home["data"]
     supplemental = home["supplemental"]
     timing = supplemental["timing-reference-data"]
@@ -133,8 +137,23 @@ def project_reasoning_comparison(*, home, confirmed_caps, solved_open_proof=None
     open_weight = weights["open_problems"] / timing["sample_counts"]["open_proofs"]
     solved_case = _include_solved_open(rows, solved_open_proof, timed_items=timed_items,
         directed_weight=sum(directed_weights), open_weight=open_weight)
+    sampled_items = timed_items + int(solved_case is not None)
+    adjustments = retry_adjustments if retry_adjustments is not None else collection_adjustments
+    for mid, adjustment in (adjustments or {}).items():
+        seconds = adjustment["sample_seconds_delta"]
+        tokens = adjustment["total_tokens_delta"]
+        if mid not in rows or not _number(seconds) or type(tokens) is not int:
+            raise ValueError("Collection adjustments require a comparable model and verified resource deltas")
+        row = rows[mid]
+        row["mean_seconds"] += seconds / sampled_items
+        row["total_tokens"] += tokens
+        if retry_adjustments is not None:
+            row["usage_complete"] = row["usage_complete"] and adjustment["usage_complete"]
+            row["timing_complete"] = adjustment["timing_complete"]
+        if row["mean_seconds"] <= 0 or row["total_tokens"] <= 0:
+            raise ValueError("Collection adjustments must leave positive time and usage totals")
     reference = _calculate_index(rows)
-    return {
+    comparison = {
         "schema": SCHEMA,
         "edition": EDITION,
         "formula": "weighted-relative-time-and-total-tokens-times-unearned-rmc-smc",
@@ -144,5 +163,11 @@ def project_reasoning_comparison(*, home, confirmed_caps, solved_open_proof=None
                    "open_proof_weight": open_weight if solved_case else 0},
         "reference": reference,
         "models": rows if reference is not None else {},
-        "confirmed_output_caps": _cap_receipts(confirmed_caps, models, solved_case),
+        "confirmed_output_caps": _cap_receipts(confirmed_caps, models, solved_case,
+            include_earlier_open=retry_adjustments is None),
     }
+    if retry_adjustments is not None:
+        comparison["collection_basis"] = "directed-retries-and-adopted-open"
+    elif collection_adjustments is not None:
+        comparison["collection_basis"] = "last-timeout-and-collection"
+    return comparison

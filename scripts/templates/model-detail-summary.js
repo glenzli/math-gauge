@@ -192,6 +192,7 @@
 
  function routeBands(routes){
   const list=node('dl',null,'detail-route-bands');
+  const fixed=routes[0]?.fixed_sample===true;
   const groups=new Map();
   for(const peer of routes){
    const level=peer.similarity??peer.observed_similarity??null,observed=peer.observed_similarity!=null;
@@ -202,7 +203,8 @@
   for(const {level,observed,peers} of groups.values()){
    const row=node('div',null,'detail-route-band');
    const color=peers[0].tone;
-   const badge=node('dt',level==null?t('无估计','No estimate'):'≈'+level+(observed?'*':''),'detail-route-tone mono');
+   const text=level==null?t('无估计','No estimate'):fixed?String(level/10):'≈'+level+(observed?'*':'');
+   const badge=node('dt',text,'detail-route-tone mono');
    badge.style.backgroundColor=color.background;badge.style.color=color.color;
    const labels=node('dd',null,'mp-presets detail-route-peers');
    for(const peer of peers){
@@ -228,8 +230,8 @@
   target.searchParams.set('profile-project','route-differences');
   heatmap.href=target.href;
   const fixed=detail.routes?.[0]?.fixed_sample===true;
-  intro.append(fixed?t('相似度按预定题量计算。缺少可比较路线的目标贡献为 0。色阶越深，路线越相近。',
-   'Similarity uses the full planned sample. Goals without comparable routes contribute zero. Darker colours indicate closer routes.'):
+  intro.append(fixed?t('相似度用 0–10 整数表示，按预定题量计算。缺少可比较路线的目标贡献为 0。色阶越深，路线越相近。',
+   'Similarity uses whole numbers from 0 to 10 and the full planned sample. Goals without comparable routes contribute zero. Darker colours indicate closer routes.'):
    t('色阶越深，路线越相近。* 标记共同样本估计。','Darker colours indicate closer routes. * marks estimates on shared observations.'));
   const group=(title,rows)=>section.append(node('h3',title,'detail-inset detail-route-group-title'),routeBands(rows));
   section.children[0].append(heatmap);

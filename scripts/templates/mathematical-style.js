@@ -447,10 +447,10 @@
 
  const routeEstimate=pair=>pair.estimate??pair.observed_estimate??null;
  const observedOnly=pair=>pair.estimate===null&&pair.observed_estimate!==undefined;
- const routeReadingValue=(matrix,value)=>matrix.fixedSample&&value!==null?100-value:value;
 
- function estimateLabel(value,t,observed=false){
-  return value===null?t(['无估计','No estimate']):'≈'+value+(observed?'*':'');
+ function routeLabel(matrix,difference,t,observed=false){
+  if(difference===null)return t(['无估计','No estimate']);
+  return matrix.fixedSample?String((100-difference)/10):'≈'+difference+(observed?'*':'');
  }
 
  const similarityColors=[
@@ -470,7 +470,7 @@
    pair.tasks+'/'+matrix.tasks+' comparable tasks · '+pair.goals+'/'+matrix.goals+' goals'
   ]);
   const value=routeEstimate(pair);
-  const estimate=estimateLabel(routeReadingValue(matrix,value),t);
+  const estimate=routeLabel(matrix,value,t)+(matrix.fixedSample&&value!==null?'/10':'');
   const reading=value===null?estimate:observedOnly(pair)?
    t(['样本内差异 ','Observed difference '])+estimate:
    t(matrix.fixedSample?['相似度 ','Similarity ']:['差异 ','Difference '])+estimate;
@@ -560,8 +560,8 @@
   scale.setAttribute('aria-hidden','true');
   Object.assign(scale.style,{display:'block',width:'108px',height:'10px',borderRadius:'3px',
    border:'1px solid var(--line)',background:'linear-gradient(to right,'+similarityColors.join(',')+')'});
-  legend.append(node('span',t(matrix.fixedSample?['相似度较低','Lower similarity']:['差异较大','More different'])),
-   scale,node('span',t(['路线更相似','More similar'])));
+  legend.append(node('span',t(matrix.fixedSample?['0 · 相似度较低','0 · Lower similarity']:['差异较大','More different'])),
+   scale,node('span',t(matrix.fixedSample?['路线更相似 · 10','More similar · 10']:['路线更相似','More similar'])));
   if(!matrix.fixedSample)legend.append(node('span',t(['* 共同样本估计','* Estimate on shared observations'])));
   const summary=node('p',undefined,'mp-coverage-note');
   summary.style.minHeight='1.5em';
@@ -617,13 +617,14 @@
      const pair=matrix.pairs.get(pairKey(left.id,right.id));
      const value=routeEstimate(pair),observed=observedOnly(pair);
      const detail=evidenceLabel(matrix,left,right,pair,t);
-     const button=node('button',observed?estimateLabel(value,t,true):undefined,'mp-preset');
+     const label=matrix.fixedSample||observed?routeLabel(matrix,value,t,observed):undefined;
+     const button=node('button',label,'mp-preset');
      button.type='button';
      button.title=detail;
      button.setAttribute('data-route-cell',key);
      button.setAttribute('aria-label',detail);
      Object.assign(button.style,{display:'block',width:'100%',height:'25px',minHeight:'25px',padding:'0',border:'0',
-      borderRadius:'4px',fontSize:'9px',...similarityTone(value)});
+      borderRadius:'4px',fontSize:matrix.fixedSample?'11px':'9px',fontVariantNumeric:'tabular-nums',...similarityTone(value)});
      if(observed)button.style.border='1px dashed currentColor';
      buttons.set(key,{button,summary:detail,left:left.id,right:right.id,leftModel:left,rightModel:right});
      button.addEventListener('pointerenter',()=>{hovered=key;showSelection()});
@@ -712,7 +713,7 @@
     details.textContent=selected?.detail??'';
    }
    for(const {value,observed,peers} of bands){
-    const row=node('li'),badge=node('span',estimateLabel(routeReadingValue(matrix,value),t,observed)),group=node('div',undefined,'mp-presets');
+    const row=node('li'),badge=node('span',routeLabel(matrix,value,t,observed)),group=node('div',undefined,'mp-presets');
     row.setAttribute('data-route-tier',value??'limited');
     if(observed)row.setAttribute('data-route-observed','');
     Object.assign(row.style,{display:'grid',gridTemplateColumns:'60px minmax(0,1fr)',alignItems:'start',gap:'10px',
@@ -826,8 +827,8 @@
     ]};
     note.textContent=t(descriptions[sample]);
     if(matrix.fixedSample)note.textContent+=' '+t([
-     '各题等权，题内各目标等权。缺少可比较路线的目标贡献为 0，仍计入分母。',
-     'Tasks are equally weighted, as are goals within each task. Goals without comparable routes stay in the denominator and contribute zero.'
+     '相似度用 0–10 整数表示。各题等权，题内各目标等权。缺少可比较路线的目标贡献为 0，仍计入分母。',
+     'Similarity uses whole numbers from 0 to 10. Tasks are equally weighted, as are goals within each task. Goals without comparable routes stay in the denominator and contribute zero.'
     ]);
     if(matrix.models.length<matrix.settledCount)note.textContent+=' '+t([
      `路线对照已覆盖所选配置中的 ${matrix.models.length}/${matrix.settledCount} 个。`,

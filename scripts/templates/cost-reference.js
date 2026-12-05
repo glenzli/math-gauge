@@ -38,12 +38,12 @@
   if(compact)return compactFootnotes.find(row=>row.modelIds.includes(model.model_id));
   return model.cost_note?.marker==='*'?model.cost_note:undefined;
  }
- function formatReferenceCost(model,language='zh',compact=false){
+ function formatReferenceCost(model,language='zh',compact=false,marker){
   const value=referenceCostAmount(model);
   if(value==null)return '—';
   const qualifier=model.status==='partial'?'≥ ':!compact&&model.status==='estimated'?'≈ ':'';
-  const marker=referenceCostNote(model,compact)?.marker??'';
-  return qualifier+'$'+value.toLocaleString(language==='en'?'en-US':'zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})+marker;
+  const footnote=marker??referenceCostNote(model,compact)?.marker??'';
+  return qualifier+'$'+value.toLocaleString(language==='en'?'en-US':'zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})+footnote;
  }
  function costNoteRows(models,language='zh',compact=false){
   if(compact)return compactFootnotes.flatMap(row=>{
@@ -78,6 +78,7 @@
  if(typeof document==='undefined')return;
  const source=document.getElementById('cost-reference-data');if(!source)return;
  const data=JSON.parse(source.textContent),board=document.getElementById('cost-board'),plot=document.getElementById('cost-plot');
+ const retries=window.MGRetryResources;
  const compactCosts=/^1\.4\.[01]$/.test(data.benchmark_version);
  const activeModels=new Map((window.MG?.d.models??[]).map(model=>[model.id,model]));
  const allModels=data.models.filter(model=>model.presentation_eligibility?.ranked!==false&&
@@ -91,6 +92,7 @@
  const currentGroups=grouped&&data.resource_groups==='open-directed/v1';
  const tokenReference=currentGroups&&data.token_reference?.schema==='math-gauge.local-token-reference/v1'&&
   data.token_reference.edition===data.benchmark_version?data.token_reference:null;
+ let viewUsage=tokenReference?.models;
  const ns='http://www.w3.org/2000/svg',modes=['strict','partial','capability'];
  const tokenModels=tokenReference?allModels.flatMap(row=>{
   const model=activeModels.get(row.model_id);
@@ -214,6 +216,16 @@
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,String(v)));if(text!=null)n.textContent=text;return n};
  let lang='zh',axis='cost',mode='strict',scope='total',boardMode='cost',selected=new Set();
  const scopes=['total','open','directed'];
+ if(retries)Object.assign(labels,{
+  subtitle:['参考成本按留档费率折算。','Reference cost uses the retained tariffs.'],
+  scope:['默认每题计采用作答。开启含重试后，定向题最多加计一次前次有效作答。开放题采用作答和该次规则内收卷合计。','Each task uses its adopted attempt by default. The retry view adds at most one preceding effective attempt per directed task. Open tasks use their adopted attempt and its eligible collection.'],
+  retryAdopted:['采用作答','Adopted attempts'],
+  retryIncluded:['含重试','Including retries'],
+  retryKey:['虚线：重试增量','Dashed: retry increment'],
+  tokenRecordedTotal:['按已记录用量近似。','Approximate, from recorded usage.'],
+  recordedCostNote:['部分用量回执缺失，参考成本按已记录用量折算。','Some usage receipts are missing. Reference costs use recorded usage.']
+ });
+ retries?.mount(document.querySelector('#cost-frontier .panel-head'));
  const costLabels={total:'total',open:'openCost',directed:'directedCost'};
  const timeLabels={total:'totalTime',open:'openTime',directed:'directedTime'};
  const tokenLabels={total:'totalTokens',open:'openTokens',directed:'directedTokens'};
@@ -223,11 +235,21 @@
  const t=key=>labels[key][lang==='en'?1:0],locale=()=>lang==='en'?'en-US':'zh-CN';
  const money=v=>'$'+v.toLocaleString(locale(),{minimumFractionDigits:2,maximumFractionDigits:2});
  const amount=cost=>currentGroups?(cost?.total_usd??null):referenceCostAmount(cost);
- const costText=cost=>amount(cost)==null?'—':formatReferenceCost(cost,lang,compactCosts);
+ const costText=(cost,usageFootnote=false)=>{
+  if(amount(cost)==null)return '—';
+  const marker=referenceCostNote(cost,compactCosts)?.marker;
+  return formatReferenceCost(cost,lang,compactCosts,usageFootnote?'²':retries&&marker==='²'?'':marker);
+ };
  const costResource=(m,key)=>key==='total'?m:m.cost_breakdown?.[key];
  const timeResource=(m,key)=>key==='total'?m:m.time_breakdown?.[key];
  const timeValue=(m,key)=>timeResource(m,key)?.seconds??null;
- const tokenResource=(m,key=scope)=>tokenReference?.models[m.model_id]?.[key];
+ const tokenResource=(m,key=scope)=>viewUsage?.[m.model_id]?.[key];
+ const needsUsageFootnote=m=>retries&&m?.total_usd!=null&&tokenResource(m,'total')?.complete===false;
+ const usageAt=(m,key,include)=>{
+  const base=tokenReference?.models[m.model_id];
+  return (retries?.usage(m.model_id,base,include)??base)?.[key];
+ };
+ const costAt=(m,include)=>retries?.cost(m,include)??m;
  const tokenNumber=value=>value.toLocaleString(locale());
  const tokenText=(m,key=scope,millions=false)=>formatTokenUsage(tokenResource(m,key),locale(),millions);
  const tokenNote=m=>tokenReference?.notes[m.model_id]?.[lang];
@@ -246,7 +268,9 @@
  }
  const timeText=(m,key)=>{
   const seconds=timeValue(m,key);
-  return seconds==null?'—':(seconds/60).toFixed(1);
+  if(seconds==null)return '—';
+  const approximate=retries&&timeResource(m,key)?.complete===false;
+  return (approximate?'≈ ':'')+(seconds/60).toFixed(1);
  };
  function linearScale(highest){
   const high=Math.max(1,highest),base=10**Math.floor(Math.log10(high/5));
@@ -295,6 +319,7 @@
    costSort.append(button);
   }
   sort.append(label,costSort);method.before(actions);actions.append(sort,method);
+  retries?.mount(panel.querySelector('.panel-head'));
   panel.classList.add('cost-with-sort');
   const style=node('style');
   style.textContent=`
@@ -303,7 +328,7 @@
    .cost-grouped .cost-split-heading :first-child{text-align:left}
    .cost-grouped .cost-split-heading span{white-space:normal}
    .cost-grouped .cost-split-status{display:block;font:10px/1.3 system-ui,sans-serif;color:var(--cost-muted);padding-top:3px}
-   .cost-with-sort .panel-head,.cost-sort-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+   .cost-with-sort .panel-head:not(.retry-resource-head),.cost-sort-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
    .cost-sort-actions>a{font-size:11px;white-space:nowrap}
    .cost-sort-actions .board-sort{min-width:0;max-width:100%}
    .cost-sort-actions .cost-buttons button{white-space:nowrap}
@@ -329,10 +354,12 @@
   const missing=document.getElementById('cost-unavailable');missing.style.display='none';
  }
  function moneyCell(item,key,metric){
-  const cell=node('span',item?costText(item):'—','cost-readout');
+  const footnote=key==='total'&&needsUsageFootnote(item);
+  const cell=node('span',item?costText(item,footnote):'—','cost-readout');
   cell.dataset.costColumn='cost-'+key.replaceAll('_','-');
   cell.toggleAttribute('data-cost-active',key===metric);
   cell.setAttribute('aria-label',t(costColumns[key][1])+' '+cell.textContent);
+  if(footnote)cell.setAttribute('aria-describedby','cost-recorded-usage-note');
   return cell;
  }
  function tokenCell(model,key,metric){
@@ -356,7 +383,10 @@
   }
   const caption=node('div',null,'chart-caption');caption.append(node('span',t(tokens?'tokenBoardUnit':'currency')),legend);
   const value=(model,key)=>tokens?(tokenResource(model,key)?.total_tokens??0)/1000000:amount(costResource(model,key));
-  const highest=Math.max(0,...rows.flatMap(({model})=>scopes.map(key=>value(model,key)??0)));
+  const at=(model,key,include)=>tokens?(usageAt(model,key,include)?.total_tokens??0)/1000000:
+   amount(costResource(costAt(model,include),key));
+  const highest=Math.max(0,...rows.flatMap(({model})=>scopes.map(key=>at(model,key,true)??0)));
+  if(retries?.enabled())legend.append(node('span',t('retryKey')));
   const {limit,ticks}=linearScale(highest),scale=node('div',null,'score-x-axis');
   scale.setAttribute('aria-hidden','true');
   for(const value of ticks){
@@ -378,12 +408,17 @@
     const measured=value(m,key);
     const band=node('div',null,'metric-bar-row'),track=node('div',null,'bar-track');
     band.dataset.costSeries=key;track.setAttribute('aria-hidden','true');
-    if(measured>0){
-     const fill=node('div',null,'score-bar mode-'+tone[key]);fill.style.width=(measured/limit*100)+'%';track.append(fill);
+    const base=at(m,key,false);
+    if(base>0){
+     const fill=node('div',null,'score-bar mode-'+tone[key]);fill.style.width=(base/limit*100)+'%';track.append(fill);
     }
+    if(retries?.enabled())retries.extend(track,base,measured,limit);
     const readout=node('span',null,'score-readout');
     readout.append(node('small',t(tokens&&key==='total'?'tokenTotalShort':key+'Short')),
      tokens?tokenCell(m,key,metric):moneyCell(costResource(m,key),key,metric));
+    const summary=retries?.describe(base,measured,tokens?v=>tokenNumber(Math.round(v*1e6))+' tokens':money,
+     tokens?tokenResource(m,key)?.complete===false:costResource(m,key)?.status==='estimated');
+    if(summary)readout.title=summary;
     band.append(track,readout);bands.append(band);
    }
    row.append(identity,bands);board.append(row);
@@ -411,7 +446,7 @@
   });
   board.setAttribute('aria-label',t('costRanking').replace('{metric}',t(tokens?tokenLabels[metric]:costColumns[metric][1])));
   const visible=currentGroups?data.models.filter(m=>[m,...Object.values(m.cost_breakdown??{})].some(c=>amount(c)!=null)):data.models;
-  const rows=tokens?referenceTokenOrder(data.models,tokenReference.models,metric,modelOrder):referenceCostOrder(visible,metric,modelOrder);
+  const rows=tokens?referenceTokenOrder(data.models,viewUsage,metric,modelOrder):referenceCostOrder(visible,metric,modelOrder);
   if(currentGroups){renderResourceBands(rows,metric);return}
   const max=Math.max(1,...rows.map(({cost})=>amount(cost)??0));
   const header=node('div',null,'cost-row cost-split-heading');header.setAttribute('role','presentation');
@@ -478,11 +513,15 @@
   plot.setAttribute('viewBox','0 0 '+W+' '+H);
   plot.replaceChildren(svg('title',{id:'cost-svg-title'},t(axisTitles[axis])),
    svg('desc',{id:'cost-svg-desc'},t(axisNotes[axis])+' '+t('submissionNote')));
-  const resource=m=>axis==='tokens'?tokenResource(m)?.total_tokens:
-   axis==='cost'?amount(costResource(m,scope)):timeValue(m,scope);
+  const resource=(m,include=undefined)=>{
+   const priced=include===undefined?m:costAt(m,include);
+   return axis==='tokens'?(include===undefined?tokenResource(m):usageAt(m,scope,include))?.total_tokens:
+    axis==='cost'?amount(costResource(priced,scope)):timeValue(priced,scope);
+  };
   const divisor={cost:1,time:60,tokens:1000000}[axis];
   const axisValue=m=>resource(m)/divisor;
-  const rows=(axis==='tokens'?tokenModels:data.models).filter(m=>window.MG?.modelVisible?.(m.model_id)!==false&&resource(m)!=null);
+  const rows=(axis==='tokens'?tokenModels.map(m=>costAt(m)):data.models)
+   .filter(m=>window.MG?.modelVisible?.(m.model_id)!==false&&resource(m)!=null);
   if(usageNotes){
    usageNotes.hidden=axis!=='tokens';
    usageNotes.replaceChildren(...(axis==='tokens'?[node('p',t('tokenNote')),
@@ -491,12 +530,12 @@
   if(!rows.length){plot.append(svg('text',{x:W/2,y:H/2,'text-anchor':'middle'},t('noData')));document.getElementById('cost-plot-table').replaceChildren();return}
   let x,ticks;
   if(axis!=='time'){
-   const high=Math.max(...rows.map(m=>axis==='tokens'?axisValue(m):
-    costResource(m,scope).estimate_range_usd?.[1]??axisValue(m)));
+   const high=Math.max(...rows.map(m=>axis==='tokens'?resource(m,true)/divisor:
+    Math.max(resource(m,true)/divisor,costResource(m,scope).estimate_range_usd?.[1]??0)));
    const range=linearScale(high);
    x=v=>left+v/range.limit*(right-left);ticks=range.ticks;
   }else{
-   const max=Math.max(...rows.map(axisValue),1),step=max>100?30:max>40?10:max>15?5:2,limit=Math.ceil(max/step)*step;
+   const max=Math.max(...rows.map(m=>resource(m,true)/divisor),1),step=max>100?30:max>40?10:max>15?5:2,limit=Math.ceil(max/step)*step;
    x=v=>left+v/limit*(right-left);ticks=Array.from({length:Math.round(limit/step)+1},(_,i)=>i*step);
   }
   const domain=scoreDomain(rows.map(m=>m.scores[mode].value));
@@ -507,9 +546,9 @@
   const unit={cost:'currency',time:'minutes',tokens:'millions'}[axis];
   const axisName=currentGroups?t(axisLabels[axis][scope])+' / '+t(unit):t(axis==='cost'?'costAxis':'timeAxis');
   plot.append(svg('text',{x:left,y:17,class:'cost-axis-title'},({capability:'MC',partial:'RMC',strict:'SMC'})[mode]+' / 100 · '+domain.lower+'–100'),svg('text',{x:(left+right)/2,y:H-27,'text-anchor':'middle',class:'cost-axis-title'},axisName));
-  const frontierIds=axis==='tokens'?tokenFrontier(rows,tokenReference.models,scope,mode):
-   window.MG?.filterEnabled?measuredFrontier(rows,mode,m=>
-    axis==='time'||costResource(m,scope)?.status==='observed'?resource(m):null):
+  const frontierIds=axis==='tokens'?tokenFrontier(rows,viewUsage,scope,mode):
+   retries||window.MG?.filterEnabled?measuredFrontier(rows,mode,m=>
+    (axis==='time'?timeResource(m,scope)?.complete!==false:costResource(m,scope)?.status==='observed')?resource(m):null):
     (scope==='total'?data.frontiers:data.group_frontiers?.[scope])?.[mode]?.[axis]??[];
   const frontier=new Set(frontierIds),byId=Object.fromEntries(rows.map(m=>[m.model_id,m]));
   const fp=frontierIds.filter(id=>byId[id]).map(id=>byId[id]);
@@ -525,17 +564,23 @@
    const cx=x(axisValue(m)),cy=y(m.scores[mode].value),r=3.5;
    const priced=costResource(m,scope);
    const resourceStatus=axis==='tokens'?(tokenResource(m).complete?'observed':'partial'):
-    axis==='cost'&&(!compactCosts||priced.status!=='estimated')?priced.status:'observed';
+    axis==='time'&&timeResource(m,scope)?.complete===false?'estimated':
+    axis==='cost'&&(retries||!compactCosts||priced.status!=='estimated')?priced.status:'observed';
    const {active_final,confirmed_normal,unknown,planned}=m.answer_delivery;
    const reported=active_final??(confirmed_normal!=null&&unknown>0?'≥'+confirmed_normal:'—');
    const complete=m.answer_delivery.complete===true,delivery=t('normalSubmissions')+' '+reported+'/'+(planned??39);
    if(axis==='cost'&&!compactCosts&&priced.estimate_range_usd)pointLayer.append(svg('line',{x1:x(priced.estimate_range_usd[0]),y1:cy,x2:x(priced.estimate_range_usd[1]),y2:cy,class:'cost-error-bar',stroke:brand(m)}));
    const resourceText=axis==='tokens'?tokenText(m)+' tokens':
     axis==='cost'?costText(priced):timeText(m,scope)+' '+t('minutes');
-   const p=svg('circle',{cx,cy,r,class:'cost-model-point '+resourceStatus,
+   const pointClass=retries&&resourceStatus==='estimated'?'cost-model-point':'cost-model-point '+resourceStatus;
+   const p=svg('circle',{cx,cy,r,class:pointClass,
     fill:complete?brand(m):'#fff',stroke:brand(m),tabindex:0,role:'button','data-cost-point':m.model_id,
     'aria-pressed':selected.has(m.model_id),
     'aria-label':m.label+' · '+resourceText+' · '+({capability:'MC',partial:'RMC',strict:'SMC'})[mode]+' '+scoreText(m)+' · '+delivery});
+   const summary=retries?.describe(resource(m,false),resource(m),
+    axis==='tokens'?v=>tokenNumber(v)+' tokens':axis==='time'?v=>(v/60).toFixed(1)+' '+t('minutes'):money,
+    axis!=='cost'&&resourceStatus!=='observed');
+   if(summary)p.setAttribute('aria-description',summary);
    if(frontier.has(m.model_id))p.setAttribute('stroke-width','3');
    const target=svg('g',{class:'cost-model-target','data-cost-model':m.model_id});
    const halo=svg('circle',{cx,cy,r:7,class:'cost-point-halo',fill:'none',stroke:brand(m),'aria-hidden':'true'});
@@ -585,7 +630,7 @@
     m.label+'\n'+state.delivery+'\n'+t(costLabels[scope])+' '+costText(priced)+'\n'+score+
     (timeValue(m,scope)==null?'':'\n'+timingName+' '+timeText(m,scope))+
     (!compactCosts&&priced?.estimate_range_usd?'\n'+t('range')+' '+priced.estimate_range_usd.map(money).join('–'):priced?.status==='partial'?'\n'+t('lowerBound'):'')+
-    (note?.text?.[lang]?'\n'+note.marker+' '+note.text[lang]:'');
+    (note?.text?.[lang]&&!(retries&&note.marker==='²')?'\n'+note.marker+' '+note.text[lang]:'');
    tooltip.hidden=false;
    const box=wrap.getBoundingClientRect(),pbox=state.p.getBoundingClientRect(),px=event?.clientX??pbox.left+pbox.width/2,py=event?.clientY??pbox.top;
    tooltip.style.left=Math.max(wrap.scrollLeft+4,Math.min(px-box.left+wrap.scrollLeft+12,wrap.scrollLeft+box.width-tooltip.offsetWidth-8))+'px';
@@ -641,7 +686,8 @@
  }
 
  function render(){
-  data.models=allModels.filter(model=>window.MG?.modelVisible?.(model.model_id)!==false);
+  data.models=allModels.filter(model=>window.MG?.modelVisible?.(model.model_id)!==false).map(m=>costAt(m));
+  if(retries&&tokenReference)viewUsage=Object.fromEntries(Object.entries(tokenReference.models).map(([id,usage])=>[id,retries.usage(id,usage)]));
   const params=new URLSearchParams(location.search);lang=params.get('lang')==='en'?'en':'zh';
   const requestedAxis=params.get('cost-axis');
   axis=requestedAxis==='tokens'&&tokenReference?'tokens':requestedAxis==='time'?'time':'cost';
@@ -681,9 +727,11 @@
    tableHead.rows[0].cells[1].textContent=t((axis==='tokens'?tokenLabels:costLabels)[scope]);
    tableHead.rows[0].cells[3].textContent=t(timeLabels[scope])+' / '+t('minutes');
   }
-  document.getElementById('cost-frontier-subtitle').textContent=subtitle.replace('{score}',scoreName);
+  document.getElementById('cost-frontier-subtitle').textContent=subtitle.replace('{score}',scoreName)+
+   (retries?' · '+t(retries.enabled()&&scope!=='open'?'retryIncluded':'retryAdopted'):'');
   document.getElementById('cost-measure-legend').textContent=t('fullSubmission');
-  const hasEstimates=!compactCosts&&axis==='cost'&&data.models.some(m=>costResource(m,scope)?.status==='estimated');
+  const hasEstimates=!compactCosts&&data.models.some(m=>axis==='cost'?
+   costResource(m,scope)?.status==='estimated':axis==='time'&&timeResource(m,scope)?.complete===false);
   document.getElementById('cost-estimate-legend').hidden=!hasEstimates;
   document.getElementById('cost-estimate-legend').style.display=hasEstimates?'':'none';
   document.getElementById('cost-frontier-note').textContent=t(axisNotes[axis]);document.getElementById('cost-table-score').textContent=scoreName;
@@ -700,12 +748,16 @@
    [{text:t('tokenBoardLowerBound')},...Object.entries(tokenReference.notes).filter(([id])=>data.models.some(m=>m.model_id===id))
     .map(([model_id,note])=>({model_id,text:scopes.some(key=>tokenReference.models[model_id]?.[key]?.display_recorded_total)
      ?t('tokenRecordedTotal'):note[lang]}))]:
-   costNoteRows(data.models,lang,compactCosts);
+   costNoteRows(data.models,lang,compactCosts).filter(note=>!retries||note.marker!=='²');
+  if(boardMode==='cost'&&data.models.some(needsUsageFootnote)){
+   referenceNotes.push({marker:'²',text:t('recordedCostNote')});
+  }
   let notes=document.getElementById('cost-reference-notes');
   if(referenceNotes.length||compactCosts){
    if(!notes){notes=node('div',null,'panel-foot');notes.id='cost-reference-notes';notesBody.prepend(notes)}
    notes.replaceChildren(...referenceNotes.map(value=>{
     const note=node('p',value.marker?value.marker+' '+value.text:value.text);
+   if(retries&&value.marker==='²')note.id='cost-recorded-usage-note';
     if(value.model_id)note.dataset.costNote=value.model_id;
     if(compactCosts)note.style.margin='2px 0';
     return note;
@@ -725,5 +777,6 @@
  let resizeFrame=0,lastWidth=plot.getBoundingClientRect().width;
  const observer=new ResizeObserver(()=>{const width=plot.getBoundingClientRect().width;if(Math.abs(width-lastWidth)<1)return;lastWidth=width;cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(renderPlot)});observer.observe(plot);
  document.fonts.ready.then(()=>renderPlot());
+ if(retries)window.addEventListener(retries.event,render);
  window.addEventListener('mg:updated',render);window.addEventListener('popstate',render);render();
 })();

@@ -25,13 +25,14 @@
  if(typeof document==='undefined')return;
  const source=document.getElementById('cost-reference-data'),anchor=document.getElementById('cost-frontier');
  if(!source||!anchor)return;
- const cost=JSON.parse(source.textContent),usage=cost.token_reference?.models,comparison=cost.resource_comparison;
- if(!/^1\.4\.[01]$/.test(cost.benchmark_version)||!usage||comparison?.schema!=='math-gauge.local-resource-comparison/v1')return;
+ const cost=JSON.parse(source.textContent),baseUsage=cost.token_reference?.models,comparison=cost.resource_comparison;
+ const retries=window.MGRetryResources;
+ if(!/^1\.4\.[01]$/.test(cost.benchmark_version)||!baseUsage||comparison?.schema!=='math-gauge.local-resource-comparison/v1')return;
  const settled=new Set((window.MG?.d.models??[]).filter(model=>model.ranking_complete===true).map(model=>model.id));
- const allRows=cost.models.filter(row=>settled.has(row.model_id)&&usage[row.model_id]&&comparison.models[row.model_id]&&
+ const allRows=cost.models.filter(row=>settled.has(row.model_id)&&baseUsage[row.model_id]&&comparison.models[row.model_id]&&
   row.presentation_eligibility?.ranked!==false);
  if(!allRows.length)return;
- let rows=allRows;
+ let rows=allRows,usage=baseUsage;
  const byId=new Map(allRows.map(row=>[row.model_id,row]));
  const wording={
   chart:['用量与参考成本','Token use and reference cost'],
@@ -70,10 +71,12 @@
   uncached_input_tokens:['普通输入','Uncached input'],cached_input_tokens:['缓存读取','Cache read'],
   cache_write_input_tokens:['缓存写入','Cache write'],output_tokens:['输出（含推理）','Output (incl. reasoning)']
  };
+ if(retries)wording.pointNotes=['按已记录用量绘图。≥ 表示用量下限。','Plots recorded usage. ≥ marks a usage lower bound.'];
  let language,renderKey,scope='total',metric='output',selected=byId.has(comparison.reference_mix.id)?comparison.reference_mix.id:rows[0].model_id;
  const t=key=>wording[key][language==='en'?1:0];
  const format=(value,fraction=0)=>value.toLocaleString(language==='en'?'en-US':'zh-CN',{maximumFractionDigits:fraction});
  const money=value=>'$'+format(value,value<1?4:2);
+ const price=(value,estimated)=>(estimated&&!retries?'≈ ':'')+money(value);
  const number=value=>value==null?'—':format(value);
  const make=(tag,text,cls)=>{
   const n=document.createElement(tag);
@@ -97,16 +100,21 @@
   return {element,head,heading,subtitle,body};
  }
  const spending=panel('resource-comparison'),allocation=panel('task-resource-allocation');
+ retries?.mount(spending.head);
+ retries?.mount(allocation.head);
  anchor.after(spending.element,allocation.element);
- const comparisonNav=make('nav',null,'resource-chart-links');
- const spendingLink=make('a'),allocationLink=make('a');
- spendingLink.href='#'+spending.element.id;allocationLink.href='#'+allocation.element.id;
- comparisonNav.append(spendingLink,allocationLink);
- anchor.querySelector('.panel-head').append(comparisonNav);
+ let comparisonNav,spendingLink,allocationLink;
+ if(!retries){
+  comparisonNav=make('nav',null,'resource-chart-links');
+  spendingLink=make('a');allocationLink=make('a');
+  spendingLink.href='#'+spending.element.id;allocationLink.href='#'+allocation.element.id;
+  comparisonNav.append(spendingLink,allocationLink);
+  anchor.querySelector('.panel-head').append(comparisonNav);
+ }
  const styles=make('style');
  styles.textContent=`
  #resource-comparison,#task-resource-allocation{scroll-margin-top:68px}
- #cost-frontier .panel-head{flex-wrap:wrap;gap:8px}
+ #cost-frontier .panel-head:not(.retry-resource-head){flex-wrap:wrap;gap:8px}
  .resource-chart-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px}
  .resource-comparison .panel-head{flex-wrap:wrap;gap:10px}
  .resource-comparison .resource-body{padding:0 var(--panel-gutter,24px) var(--panel-spacing,16px)}
@@ -193,7 +201,7 @@
  }
  function pointLabel(row,point){
   return row.label+' · '+tokenPrefix(usage[row.model_id][scope])+format(point.millionTokens,2)+' M tokens · '+
-   (point.estimated?'≈ ':'')+money(point.dollars)+(point.unit==null?'':' · '+money(point.unit)+' / M tokens');
+   price(point.dollars,point.estimated)+(point.unit==null?'':' · '+money(point.unit)+' / M tokens');
  }
  function annotation(){
   if(!label)return;
@@ -218,7 +226,10 @@
   chart.replaceChildren();plotNote.textContent=t('pointNotes');
   if(!points.length){chart.append(make('p',t('none'),'resource-hint'));return}
   const L=44,R=W-21,T=25,B=H-39;
-  const x=logScale(points.map(p=>p.point.dollars),L,R),y=logScale(points.map(p=>p.point.millionTokens),B,T);
+  const bounds=retries?rows.flatMap(row=>[false,true].map(include=>comparisonPoint(
+   retries.cost(row,include),retries.usage(row.model_id,baseUsage[row.model_id],include),scope)).filter(Boolean)):
+   points.map(p=>p.point);
+  const x=logScale(bounds.map(p=>p.dollars),L,R),y=logScale(bounds.map(p=>p.millionTokens),B,T);
   const layer=svg('svg',{viewBox:'0 0 '+W+' '+H,role:'group','aria-label':t('chart')});
   chart.append(layer);
   for(const value of x.ticks){
@@ -273,13 +284,14 @@
   picker.hidden=!selected;
   if(!selected){detailBody.replaceChildren();return}
   const row=byId.get(selected),record=comparison.models[selected],tokens=usage[selected][scope],charge=costs(row,scope);
-  const point=comparisonPoint(row,usage[selected],scope),breakdown=record.cost_components[scope];
+  const point=comparisonPoint(row,usage[selected],scope);
+  const breakdown=retries?retries.components(selected,scope,record.cost_components[scope]):record.cost_components[scope];
   picker.value=selected;picker.setAttribute('aria-label',t('noModel'));
   const numbers=make('dl',null,'resource-summary');
   for(const [key,value] of [
    ['tokens',tokenPrefix(tokens)+number(tokens.total_tokens)],
-   ['cost',charge?.total_usd==null?'—':(charge.status==='estimated'?'≈ ':'')+money(charge.total_usd)],
-   ['avgPrice',point?.unit==null?'—':(point.estimated?'≈ ':'')+money(point.unit)]
+   ['cost',charge?.total_usd==null?'—':price(charge.total_usd,charge.status==='estimated')],
+   ['avgPrice',point?.unit==null?'—':price(point.unit,point.estimated)]
   ]){
    const cell=make('div');cell.append(make('dt',t(key)),make('dd',value));numbers.append(cell);
   }
@@ -303,8 +315,11 @@
    table([t('billingItem'),...tariffs,...(breakdown?[t('charged')]:[])],values));
   if(!breakdown)detailBody.append(make('p',t('splitUnknown'),'resource-hint'));
   if(record.same_mix_usd_per_million!=null){
+   const mix=usage[comparison.reference_mix.id]?.total??comparison.reference_mix.tokens;
+   const unitPrice=retries?legs.reduce((sum,key)=>sum+(mix[key]?mix[key]*record.tariffs[0].rates[key]:0),0)/
+    mix.total_tokens:record.same_mix_usd_per_million;
    const price=make('p',null,'resource-mix');
-   price.append(t('mix')+' ',make('strong',money(record.same_mix_usd_per_million)));price.title=t('mixHint');
+   price.append(t('mix')+' ',make('strong',money(unitPrice)));price.title=t('mixHint');
    detailBody.append(price);
   }
  }
@@ -375,16 +390,22 @@
  function render(){
   const next=window.MG?.state.lang==='en'?'en':'zh';
   const visible=allRows.filter(row=>window.MG?.modelVisible?.(row.model_id)!==false);
-  const key=next+'|'+visible.map(row=>row.model_id).join(',');
+  const key=next+'|'+visible.map(row=>row.model_id).join(',')+'|'+Boolean(retries?.enabled());
   if(key===renderKey)return;
-  renderKey=key;rows=visible;
+  renderKey=key;rows=visible.map(row=>retries?.cost(row)??row);
+  if(retries){
+   usage=Object.fromEntries(Object.entries(baseUsage).map(([id,row])=>[id,retries.usage(id,row)]));
+   for(const row of rows)byId.set(row.model_id,row);
+  }
   if(!rows.some(row=>row.model_id===selected))selected=rows[0]?.model_id??null;
   picker.replaceChildren(...rows.map(row=>{
    const option=make('option',row.label);option.value=row.model_id;return option;
   }));
   language=next;
-  comparisonNav.setAttribute('aria-label',t('chartsNav'));
-  spendingLink.textContent=t('chart');allocationLink.textContent=t('allocationLink');
+  if(comparisonNav){
+   comparisonNav.setAttribute('aria-label',t('chartsNav'));
+   spendingLink.textContent=t('chart');allocationLink.textContent=t('allocationLink');
+  }
   spending.heading.textContent=t('chart');spending.subtitle.textContent=t('chartHint');
   allocation.heading.textContent=t('allocation');allocation.subtitle.textContent=t('allocationHint');
   buttons(scopeButtons,scopes,scope,key=>{scope=key;plot();priceDetails()},'scope');
@@ -399,5 +420,6 @@
  if(requestedPanel)window.requestAnimationFrame(()=>{
   if(window.location.hash==='#'+requestedPanel.id)requestedPanel.scrollIntoView();
  });
+ if(retries){window.addEventListener(retries.event,render);window.addEventListener('popstate',render)}
  window.addEventListener('mg:updated',render);
 })();
