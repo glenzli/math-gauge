@@ -36,24 +36,42 @@ class ExamPolicyTest(unittest.TestCase):
             self.assertEqual(failure, {"action": "recover-system", "consumes_retry": False, "reset_collection_deadline": False})
             self.assertEqual(exam.decision(self.policy, slot, "unresolved", 1)["action"], "hold-for-evidence")
 
-    def test_single_cap_uses_same_attempt_original_clock_and_one_collection_window(self):
+    def test_repeated_caps_use_same_attempt_original_clock_and_one_collection_window(self):
         cap = dict(time_left=200, reserve="available", session="yes")
         resumed = exam.decision(self.policy, self.open_proof, "single-generation-output-cap", 1, **cap)
         self.assertEqual((resumed["action"], resumed["context"], resumed["reset_answer_deadline"]),
                          ("continue", "same-effective-attempt", False))
-        second = exam.decision(self.policy, self.open_proof, "single-generation-output-cap", 1, continuations=1, **cap)
-        self.assertEqual(second, exam.decision(self.policy, self.open_proof, "formal-output-exhausted", 1))
+        for count in (1, 2, 5):
+            self.assertEqual(exam.decision(self.policy, self.open_proof, "single-generation-output-cap", 1,
+                                           continuations=count, **cap), resumed)
+        exhausted = exam.decision(self.policy, self.open_proof, "single-generation-output-cap", 1,
+                                  continuations=3, **{**cap, "reserve": "exhausted"})
+        self.assertEqual(exhausted, exam.decision(self.policy, self.open_proof, "formal-output-exhausted", 1))
+        overdue = {**cap, "time_left": 0}
+        self.assertEqual(exam.decision(self.policy, self.open_proof, "single-generation-output-cap", 1,
+                                       continuations=3, **overdue)["trigger"], "answer-deadline")
+        self.assertEqual(exam.decision(self.policy, self.long_written, "single-generation-output-cap", 1,
+                                       continuations=3, **overdue)["action"], "retry")
         missing = exam.decision(self.policy, self.open_proof, "single-generation-output-cap", 1,
                                 time_left=200, reserve="available", session="no")
         self.assertEqual(missing["outcome"], "unresolved")
         self.assertEqual(exam.decision(self.policy, self.open_proof, "formal-output-exhausted", 1,
                                        phase="collection")["action"], "retain-collection-deadline")
-        normal = exam.decision(self.policy, self.open_proof, "final", 1, continuations=1)
+        normal = exam.decision(self.policy, self.open_proof, "final", 1, continuations=3)
         late = exam.decision(self.policy, self.open_proof, "final", 1, phase="collection")
         expired = exam.decision(self.policy, self.open_proof, "collection-deadline", 1, phase="collection")
         self.assertEqual(normal["scores"]["SMC"], "original_rubric")
         self.assertEqual(late["scores"], {"MC": "original_rubric", "RMC": "original_rubric", "SMC": 0})
         self.assertEqual(expired["scores"], {"MC": 0, "RMC": 0, "SMC": 0})
+
+    def test_frozen_v2_policy_keeps_its_original_continuation_limit(self):
+        legacy = {**self.policy, "schema": "math-gauge.assessment-execution-policy/v2",
+                  "output_budget": {**self.policy["output_budget"], "continuations_per_effective_attempt": 1}}
+        cap = dict(time_left=200, reserve="available", session="yes")
+        self.assertEqual(exam.decision(legacy, self.open_proof, "single-generation-output-cap", 1,
+                                       **cap)["action"], "continue")
+        self.assertEqual(exam.decision(legacy, self.open_proof, "single-generation-output-cap", 1,
+                                       continuations=1, **cap)["action"], "collect")
 
 
 class ExamPreparationTest(unittest.TestCase):

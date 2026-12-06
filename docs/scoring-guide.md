@@ -4,11 +4,11 @@
 
 ## 1.4.1 评测口径
 
-题目、类别权重、数学量规和固定分母沿用 1.4.0。新题包和采用其协议的后续补测中，开放证明到时直接收卷，其余交付单元首次超时可同条件重试一次。确认单次生成触及输出上限，可用正式预算里的预留量同会话续接一次。正式输出额度耗尽时也进入收卷。每个交付单元有一次 15 分钟收卷机会。有效补交稿按原量规评 MC、RMC，SMC 记 0。收卷结束仍无有效终稿，该项三分均记 0。既有补测按实际冻结的条件接纳。 [施考指南](exam-guide-v1.4.1.md) · [执行协议与收卷提示](../protocol/execution-policy-v1.4.1.md)
+题目、类别权重、数学量规和固定分母沿用 1.4.0。新题包和采用其协议的后续补测中，开放证明到时直接收卷，其余交付单元首次超时可同条件重试一次。每次确认单次生成触及输出上限，只要原会话可接续、原定时间和输出额度有余额，即可继续同一次作答。各段用量累计计入原正式总输出与续接预留。正式输出额度或续接预留耗尽时进入收卷。每个交付单元有一次 15 分钟收卷机会。有效补交稿按原量规评 MC、RMC，SMC 记 0。收卷结束仍无有效终稿，该项三分均记 0。既有补测按实际冻结的条件接纳。 [施考指南](exam-guide-v1.4.1.md) · [执行协议与收卷提示](../protocol/execution-policy-v1.4.1.md)
 
 ## Edition 1.4.1
 
-Tasks, category weights, mathematical rubrics and fixed denominators follow edition 1.4.0. In the new exam package and retests that adopt its policy, open proofs enter collection at the first deadline. Other delivery slots may retry once on the same terms after a first timeout. A verified single-generation output cap permits one continuation within the formal limits. Exhaustion of the formal output allowance also opens collection. Each delivery slot has one 15-minute collection window. Valid collected finals receive MC and RMC under the original rubric and zero SMC. Expiry without a valid final receives three zeros. Prior retests retain their actual execution conditions. [Execution protocol](../protocol/execution-policy-v1.4.1.md#english-summary)
+Tasks, category weights, mathematical rubrics and fixed denominators follow edition 1.4.0. In the new exam package and retests that adopt its policy, open proofs enter collection at the first deadline. Other delivery slots may retry once on the same terms after a first timeout. Each verified per-generation output cap permits another continuation of the same attempt in the original session while the original deadline, total output allowance and continuation reserve permit. Each segment counts against those output limits. Exhaustion of the total output allowance or continuation reserve opens collection. Each delivery slot has one 15-minute collection window. Valid collected finals receive MC and RMC under the original rubric and zero SMC. Expiry without a valid final receives three zeros. Prior retests retain their actual execution conditions. [Execution protocol](../protocol/execution-policy-v1.4.1.md#english-summary)
 
 ### 一次交卷成功率 / First-attempt submission rate
 

@@ -8,6 +8,9 @@ SCHEMA = "math-gauge.reasoning-comparison/v4"
 EDITION = "1.4.1"
 OUTPUT_WEIGHTS = {"rmc": 75, "smc": 25}
 EFFORT_WEIGHTS = {"time": 2, "tokens": 1}
+OUTPUT_CAP_WEIGHT = 0.15
+OUTPUT_CAP_REPEAT_WEIGHT = 0.15
+OUTPUT_CAP_STOP_WEIGHT = 0.30
 DIRECTED_CATEGORIES = ("written", "lean", "research")
 
 
@@ -92,8 +95,19 @@ def _calculate_index(rows):
         relative_time = row["mean_seconds"] / time_reference
         relative_tokens = row["total_tokens"] / token_reference
         effort = relative_time ** time_power * relative_tokens ** token_power
-        row["index"] = effort * (100 - row["output_credit"])
+        _set_index(row, effort * (100 - row["output_credit"]))
     return dict(mean_seconds=time_reference, total_tokens=token_reference)
+
+
+def _set_index(row, base_index):
+    cap = row.get("output_cap_counts")
+    row["index"] = base_index
+    if cap is not None:
+        row["base_index"] = base_index
+        extra = cap.get("extra_tokens", 0)
+        if extra:
+            token_power = EFFORT_WEIGHTS["tokens"] / sum(EFFORT_WEIGHTS.values())
+            row["index"] *= (1 + extra / row["total_tokens"]) ** token_power
 
 
 def _cap_receipts(events, models, solved_case, *, include_earlier_open):
@@ -113,6 +127,75 @@ def _cap_receipts(events, models, solved_case, *, include_earlier_open):
                                               (event["selected_attempt"] or include_earlier_open)):
             projected.append({key: event[key] for key in fields})
     return projected
+
+
+def _cap_sample_counts(comparison, outcomes):
+    sample = comparison["sample"]
+    planned = sample["directed_timing_items"] + sample["solved_open_proofs"]
+    if not outcomes.keys() <= comparison["models"].keys():
+        raise ValueError("Output-cap evidence must refer to ranked configurations")
+    counts = {}
+    for model_id, slots in outcomes.items():
+        verified = [outcome for outcome in slots.values() if outcome is not None]
+        if len(slots) != planned or any(type(outcome) is not bool for outcome in verified):
+            raise ValueError("Output-cap verdicts must cover the fixed sample with true, false or unknown")
+        if verified:
+            counts[model_id] = {"affected": sum(verified), "verified": len(verified)}
+    return planned, counts
+
+
+def project_repeated_cap_collections(comparison, outcomes):
+    """Publish sample counts from private per-slot verdicts; None is unverified."""
+    _, counts = _cap_sample_counts(comparison, outcomes)
+    return {**comparison, "repeated_cap_collections": counts}
+
+
+def project_output_cap_adjustment(comparison, outcomes, *, repeated_outcomes=None, stopped_outcomes=None,
+                                  attempt_usage=None):
+    """Adjust the reasoning index's token term with attributed attempt usage."""
+    planned, counts = _cap_sample_counts(comparison, outcomes)
+    for kind, scoped in (("repeated", repeated_outcomes), ("stopped", stopped_outcomes)):
+        if not scoped:
+            continue
+        for model_id, slots in scoped.items():
+            if any(outcome is True and outcomes.get(model_id, {}).get(slot) is not True
+                   for slot, outcome in slots.items()):
+                raise ValueError("Repeating or stopping at a cap requires a verified cap")
+        _, observed = _cap_sample_counts(comparison, scoped)
+        for model_id, tally in observed.items():
+            if model_id in counts:
+                counts[model_id][kind] = tally["affected"]
+                counts[model_id][f"{kind}_verified"] = tally["verified"]
+    for model_id, attempts in (attempt_usage or {}).items():
+        if model_id not in counts or any(outcomes[model_id].get(item["slot"]) is not True for item in attempts):
+            raise ValueError("Adjusted usage must belong to verified cap interruptions")
+        for flag, scoped in (("repeated", repeated_outcomes), ("stopped", stopped_outcomes)):
+            verdicts = (scoped or {}).get(model_id, {})
+            if any(type(item[flag]) is not bool or (item[flag] and verdicts.get(item["slot"]) is not True)
+                   for item in attempts):
+                raise ValueError("Attempt severity must match confirmed slot evidence")
+        keys = {(item["slot"], item["attempt"]) for item in attempts}
+        if len(keys) != len(attempts) or any(type(item["tokens"]) is not int or item["tokens"] < 0 for item in attempts):
+            raise ValueError("Adjusted attempts need distinct identities and non-negative observed tokens")
+        observed = sum(item["tokens"] for item in attempts)
+        if observed > comparison["models"][model_id]["total_tokens"]:
+            raise ValueError("Attributed cap usage exceeds the diagnostic's recorded total")
+        counts[model_id]["extra_tokens"] = round(fsum(
+            item["tokens"] * (OUTPUT_CAP_WEIGHT + OUTPUT_CAP_REPEAT_WEIGHT * item["repeated"]
+                              + OUTPUT_CAP_STOP_WEIGHT * item["stopped"])
+            for item in attempts), 2)
+    models = {}
+    for model_id, model in comparison["models"].items():
+        row = dict(model)
+        base_index = row.pop("base_index", row["index"])
+        row.pop("output_cap_counts", None)
+        if model_id in counts:
+            row["output_cap_counts"] = {**counts[model_id], "sample_size": planned}
+        _set_index(row, base_index)
+        models[model_id] = row
+    return {**comparison, "models": models, "output_cap_weight": OUTPUT_CAP_WEIGHT,
+            "output_cap_repeat_weight": OUTPUT_CAP_REPEAT_WEIGHT,
+            "output_cap_stop_weight": OUTPUT_CAP_STOP_WEIGHT, "output_cap_basis": "observed-attempt-tokens"}
 
 
 def project_reasoning_comparison(*, home, confirmed_caps, solved_open_proof=None,

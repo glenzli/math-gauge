@@ -6,7 +6,8 @@ from math_gauge.scoring import (score_first_submission, score_fixed_route_simila
                                 score_retested_local_proofs, score_written_retest_pending_revision)
 from scripts.project_retest_edition import (_check_replacements, add_model_profile_stylesheet,
                                            attach_unsubmitted_reasons, read, selected_delivery)
-from scripts.results_reasoning_comparison import project_reasoning_comparison
+from scripts.results_reasoning_comparison import (project_output_cap_adjustment, project_reasoning_comparison,
+                                                  project_repeated_cap_collections)
 from scripts.results_retry_resources import project_retry_resources
 
 
@@ -148,6 +149,53 @@ class RetestEditionTests(unittest.TestCase):
         self.assertEqual(len(base['confirmed_output_caps']), 2)
         self.assertEqual(len(inclusive['confirmed_output_caps']), 1)
         self.assertTrue(inclusive['confirmed_output_caps'][0]['selected_attempt'])
+
+    def test_repeated_cap_diagnostic_distinguishes_zero_from_missing_evidence(self):
+        comparison = {
+            'sample': {'directed_timing_items': 2, 'solved_open_proofs': 1},
+            'models': {mid: {'index': index} for mid, index in [('known', 30), ('zero', 20), ('missing', 10)]},
+        }
+        result = project_repeated_cap_collections(comparison, {
+            'known': {'directed-a': True, 'directed-b': False, 'open': None},
+            'zero': {'directed-a': False, 'directed-b': None, 'open': None},
+            'missing': dict.fromkeys(('directed-a', 'directed-b', 'open')),
+        })
+        self.assertEqual(result['repeated_cap_collections'], {
+            'known': {'affected': 1, 'verified': 2}, 'zero': {'affected': 0, 'verified': 1},
+        })
+        self.assertEqual(result['models'], comparison['models'])
+        with self.assertRaises(ValueError):
+            project_repeated_cap_collections(comparison, {'known': {'directed-a': True}})
+
+    def test_output_cap_adjustment_uses_attributed_tokens_and_does_not_compound(self):
+        comparison = {
+            'sample': {'directed_timing_items': 3, 'solved_open_proofs': 1},
+            'models': {'partial': {'index': 80, 'total_tokens': 1000}, 'unknown': {'index': 90}},
+        }
+        outcomes = {
+            'partial': {'a': True, 'b': None, 'c': None, 'open': None},
+        }
+        single = {'slot': 'a', 'attempt': 1, 'tokens': 100, 'repeated': False, 'stopped': False}
+        usage = {'partial': [single]}
+        result = project_output_cap_adjustment(comparison, outcomes, attempt_usage=usage)
+        self.assertEqual(result['models']['partial']['output_cap_counts'], {
+            'affected': 1, 'verified': 1, 'sample_size': 4, 'extra_tokens': 15,
+        })
+        self.assertAlmostEqual(result['models']['partial']['index'], 80 * 1.015 ** (1 / 3))
+        self.assertEqual(result['models']['partial']['total_tokens'], 1000)
+        self.assertEqual(result['models']['unknown'], comparison['models']['unknown'])
+        self.assertEqual(project_output_cap_adjustment(result, outcomes, attempt_usage=usage), result)
+        stopped = {'partial': {'a': True, 'b': None, 'c': None, 'open': None}}
+        repeated = project_output_cap_adjustment(result, outcomes, repeated_outcomes=stopped,
+            attempt_usage={'partial': [dict(single, repeated=True)]})
+        self.assertAlmostEqual(repeated['models']['partial']['index'], 80 * 1.03 ** (1 / 3))
+        both = project_output_cap_adjustment(result, outcomes, repeated_outcomes=stopped, stopped_outcomes=stopped,
+            attempt_usage={'partial': [dict(single, repeated=True, stopped=True)]})
+        self.assertAlmostEqual(both['models']['partial']['index'], 80 * 1.06 ** (1 / 3))
+        with self.assertRaises(ValueError):
+            project_output_cap_adjustment(comparison, outcomes, stopped_outcomes={
+                'partial': {'a': None, 'b': True, 'c': None, 'open': None},
+            })
 
     def test_retry_resources_bound_directed_history_and_keep_open_collection(self):
         def usage(count):

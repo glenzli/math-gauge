@@ -7,7 +7,7 @@
 - **开放证明超时**。五道开放证明任一次有效作答到正式截止仍无终稿，直接在原会话开启一次 900 秒收卷。三道长时限书面证明属于书面题。独立开放研究按三轮轨迹逐轮执行。
 - **其余交付单元超时**。首次有效作答到时无终稿，可做一次同条件重试，第二次到时进入收卷。重试沿用原输入、模型、权限、时限和正式预算。独立题新开上下文。固定轨迹的后续轮次从同一已冻结父状态重开该轮，只继承已获准的父会话和父工程。
 - **截止前可重试的执行中断**。有原生证据支持重试的服务错误或意外中断，且尚无有效终稿，可同条件重试一次，开放证明也适用。每个交付单元合计最多两次有效作答，超时和执行中断共用这一次计次重试。确证纯系统故障单独保留物理请求与排除证据，可恢复原会话或同条件重发且不占有效尝试。恢复同一有效作答时只用剩余正式预算。归因未清时保留待确认。
-- **确认达到单次生成上限**。有剩余正式时间、预留输出额度和可接续的原会话时，同一次有效作答最多续接一次。开跑前把预留量计入正式总输出预算。保存原生结束原因、各分段和物理请求、实际续接提示与用量。正式截止继续计时，预算内收到的首份有效终稿按原量规评三分。
+- **确认达到单次生成上限**。每次确认触顶后，只要原会话可接续，原定正式时间、正式总输出及预留续接额度均有余额，就可继续同一次有效作答。续接次数由剩余预算决定。开跑前把续接预留计入正式总输出，每段输出累计扣减相应余额。保存各段的原生结束原因、物理请求、实际续接提示与用量。正式截止持续计时，预算内收到的首份有效终稿按原量规评三分。
 - **正式输出预算或预留续接额度耗尽**。当前会话立即进入收卷。输出与时间触发共用每个交付单元的一次收卷机会，从首次触发时刻起计 900 秒。运行前记录正式时限、收卷硬截止规则和收卷独立输出额度。Lean 工程以触发时封存的字节为准，收卷可指定或提交其中的文件。
 - **已经交卷**。采用第一份有效终稿。已交终稿中的数学错误、必交工程或格式问题直接结算。
 
@@ -47,6 +47,6 @@
 
 ## English summary
 
-The policy applies to exams and selected retests that adopt it before dispatch. An open proof goes directly to a 15-minute collection window at its formal deadline. Other delivery slots may retry once on the same terms after a first timeout. A documented retryable interruption without a final may use the single effective retry in either group. Verified system-only failures retain their physical request history and are excluded from the effective attempt count. A verified single-generation output cap allows one continuation in the same session and within the original deadline and total output budget. Exhaustion of the formal output allowance also opens collection. Each slot has one collection window. A valid collected final receives MC and RMC under the original rubric and zero SMC. Expiry without a valid final receives three zeros. Preserve the original cutoff, notices, delivery and resource evidence. Inherited records use the conditions actually applied to them.
+The policy applies to exams and selected retests that adopt it before dispatch. An open proof goes directly to a 15-minute collection window at its formal deadline. Other delivery slots may retry once on the same terms after a first timeout. A documented retryable interruption without a final may use the single effective retry in either group. Verified system-only failures retain their physical request history and are excluded from the effective attempt count. Each verified per-generation cap permits another continuation in the same session while the original deadline, total output allowance and predeclared continuation reserve permit. The original clock keeps running and the output from each segment counts against the remaining budget. Exhaustion of the total output allowance or continuation reserve opens collection. Each slot has one collection window. A valid collected final receives MC and RMC under the original rubric and zero SMC. Expiry without a valid final receives three zeros. Preserve the original cutoff, notices, delivery and resource evidence. Inherited records use the conditions actually applied to them.
 
 The delivery column shows normal finals, collected finals and total slots. Confirmed non-submissions contribute zero under the original fixed weights. Route similarity uses every planned task and goal, with zero similarity credit where comparable routes are unavailable. Reports include actual comparison and review coverage.

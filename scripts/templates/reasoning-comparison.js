@@ -10,6 +10,10 @@
  const weights = data.output_weights;
  const effort = data.effort_weights;
  const sample = data.sample;
+ const repeatedCaps = data.repeated_cap_collections;
+ const capWeight = data.output_cap_weight;
+ const capRepeatWeight = data.output_cap_repeat_weight;
+ const capStopWeight = data.output_cap_stop_weight;
  const timingItems = sample.directed_timing_items + sample.solved_open_proofs;
  const sampleNote = sample.solved_open_proofs
   ? [`耗时取 ${sample.directed_timing_items} 个定向样本和 1 道已核验完整解的开放证明。用量和产出汇总全部定向任务及该开放证明，开放证明按原榜的 ${sample.open_proof_weight} 分权重计入产出。`,
@@ -35,6 +39,10 @@
   totalTokens: ['总 token', 'Total tokens'],
   scores: ['RMC / SMC', 'RMC / SMC'],
   credit: ['加权产出', 'Weighted output'],
+  outputCaps: ['输出触顶', 'Output caps'],
+  capRepeats: ['多次触顶', 'Repeated caps'],
+  capStops: ['触顶停答', 'Cap-stopped tasks'],
+  repeatedCaps: ['重复触顶收卷', 'Collection after repeated caps'],
   caps: ['已核实触顶回执', 'Confirmed output-cap receipts'],
   capSize: ['单次上限（token）', 'Generation cap (tokens)'],
   capTime: ['触顶作答耗时（分钟）', 'Attempt time (min)'],
@@ -42,10 +50,18 @@
   selected: ['采用作答', 'Adopted attempt'],
   other: ['同题其他有效作答', 'Other effective attempt on this task'],
   empty: ['当前筛选下暂无可显示的模型。', 'No configurations match these filters.'],
-  hint: [`雷霆值等于相对投入乘以（100 − 加权产出）。产出取 ${weights.rmc}% RMC ＋ ${weights.smc}% SMC，最低计 0。耗时和总 token 各除以其中位数，再按 ${effort.time}∶${effort.tokens} 取加权几何平均。`,
-   `The index is relative effort × (100 − weighted output). Output is ${weights.rmc}% RMC and ${weights.smc}% SMC, floored at zero. Effort is the weighted geometric mean of time and total tokens after dividing each by its median, with a ${effort.time}:${effort.tokens} weighting.`],
+  hint: [`${capWeight == null ? '' : '基础'}雷霆值等于相对投入乘以（100 − 加权产出）。产出取 ${weights.rmc}% RMC ＋ ${weights.smc}% SMC，最低计 0。耗时和总 token 各除以其中位数，再按 ${effort.time}∶${effort.tokens} 取加权几何平均。`,
+   `The ${capWeight == null ? '' : 'base '}index is relative effort × (100 − weighted output). Output is ${weights.rmc}% RMC and ${weights.smc}% SMC, floored at zero. Effort is the weighted geometric mean of time and total tokens after dividing each by its median, with a ${effort.time}:${effort.tokens} weighting.`],
   foot: [`${sampleNote[0]}${collectionNote[0]} 总 token 汇总已记录的输入（含缓存）与输出。中位数取记录完整的配置。`,
    `${sampleNote[1]}${collectionNote[1]} Total tokens sum recorded input, including cache, and output. Medians use complete configurations.`],
+  outputCapsFoot: [`在计时样本内，原生触顶使该次作答的已记录 token 上调 ${100 * capWeight}% 后计入雷霆投入。续接后完成也计。≥ 表示仅核验了部分样本，— 表示暂无核验记录。`,
+   `For sampled tasks, a native cap adds ${100 * capWeight}% of the affected attempt's recorded tokens to the index's effort term, including attempts that later complete. ≥ indicates partial coverage. A dash indicates unverified coverage.`],
+  capRepeatsFoot: [`同一次作答至少两次触顶时，该次作答的上调比例增加 ${100 * capRepeatWeight} 个百分点。`,
+   `Two or more caps in the same attempt add ${100 * capRepeatWeight} percentage points to that attempt's token adjustment.`],
+  capStopsFoot: [`因触顶进入收卷或终止作答时，再增加 ${100 * capStopWeight} 个百分点。三列按题计数。`,
+   `A cap that triggers collection or terminates the attempt adds ${100 * capStopWeight} percentage points. The columns count tasks.`],
+  repeatedCapsFoot: ['重复触顶收卷列为受影响题数／可核验计时样本数。同一次有效作答至少两次触顶并因此转入收卷，每题最多计一次。— 表示证据不足。这一列用于交付诊断。',
+   'The repeated-cap column shows affected tasks / verifiable timing samples. A task counts once if two or more generation caps in one effective attempt triggered collection. A dash indicates insufficient evidence. This column measures delivery behavior.'],
   capFoot: ['仅列有回执支持的实际触顶事件。', 'Only output caps confirmed by a retained receipt appear here.'],
  };
  let renderKey;
@@ -185,6 +201,10 @@
   return item;
  }
 
+ function capSample(affected, verified, total) {
+  return verified ? `${verified < total ? '≥' : ''}${fmt(affected)} / ${fmt(total)}` : fmt(null);
+ }
+
  function render() {
   const visible = board.d.models.filter(model => board.modelVisible(model.id));
   const key = [board.state.lang, ...visible.map(model => model.id)].join('|');
@@ -200,15 +220,32 @@
    ? `${ranked.length}/${count} configurations · ${timingItems} timing samples`
    : `${ranked.length}/${count} 个配置 · ${timingItems} 个计时样本`;
   hint.textContent = tr('hint');
-  foot.textContent = tr('foot');
+  foot.textContent = tr('foot') + (capWeight != null ? ` ${tr('outputCapsFoot')}` : '') +
+   (capRepeatWeight != null ? ` ${tr('capRepeatsFoot')}` : '') +
+   (capStopWeight != null ? ` ${tr('capStopsFoot')}` : repeatedCaps ? ` ${tr('repeatedCapsFoot')}` : '');
   const maximum = Math.max(1, ...Object.values(groupModels).map(row => row.index));
+  const headers = ['model', 'index', 'mean', 'totalTokens', 'scores', 'credit'];
+  if (capWeight != null) headers.push('outputCaps');
+  if (capRepeatWeight != null) headers.push('capRepeats');
+  if (capStopWeight != null) headers.push('capStops');
+  else if (repeatedCaps) headers.push('repeatedCaps');
   const values = ranked.map((model, index) => {
    const row = groupModels[model.id];
-   return [name(model, index === 0), bar(row, maximum), fmt(row.mean_seconds / 60, 1), fmt(row.total_tokens),
-           fmt(row.rmc, 2) + ' / ' + fmt(row.smc, 2), fmt(row.output_credit, 2)];
+   const cells = [name(model, index === 0), bar(row, maximum), fmt(row.mean_seconds / 60, 1), fmt(row.total_tokens),
+                  fmt(row.rmc, 2) + ' / ' + fmt(row.smc, 2), fmt(row.output_credit, 2)];
+   const caps = row.output_cap_counts;
+   if (capWeight != null) cells.push(capSample(caps?.affected, caps?.verified, caps?.sample_size));
+   if (capRepeatWeight != null) cells.push(capSample(caps?.repeated, caps?.repeated_verified, caps?.sample_size));
+   if (capStopWeight != null) {
+    cells.push(capSample(caps?.stopped, caps?.stopped_verified, caps?.sample_size));
+   } else if (repeatedCaps) {
+    const counts = repeatedCaps[model.id];
+    cells.push(counts ? `${fmt(counts.affected)} / ${fmt(counts.verified)}` : fmt(null));
+   }
+   return cells;
   });
   scroll.replaceChildren(values.length
-   ? table(['model', 'index', 'mean', 'totalTokens', 'scores', 'credit'], values, true)
+   ? table(headers, values, true)
    : make('p', tr('empty'), 'reasoning-empty'));
   const shown = new Map(visible.map(model => [model.id, model]));
   const events = data.confirmed_output_caps.filter(event => shown.has(event.model_id));

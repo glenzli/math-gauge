@@ -139,13 +139,13 @@
    'First answers use independent contexts. Local tools and installed public dependencies are allowed. External retrieval and tool networking are prohibited. The first normal final is captured within the task’s time limit. Original answers, explicitly delivered files and actual run conditions are preserved.'));
   if(retestEdition){
    flow.append(node('p',text(
-    '首次超时按同条件重试一次。单次生成达到输出上限时，可用正式预算里的预留额度在同一会话续接一次，原时限继续计算。正式预算内收到首份有效终稿，三分按原量规评。',
-    'A first timeout allows one retry on the same terms. A single-generation output cap allows one same-session continuation within the formal budget reserve and original deadline. The first valid final within the formal limits is scored under the original rubric.')),
+    '新施考中，开放证明超时直接收卷，其余交付首次超时可同条件重试一次。每次确认单次生成触顶后，只要原会话可接续且原定时间、正式总输出和预留额度仍有余额，就可继续同一次作答。各段输出累计计入原预算。预算内收到首份有效终稿，三分按原量规评。',
+    'In new exams, open proofs enter collection on timeout. Other deliveries may retry once on the same terms. After each verified per-generation output cap, continue the same attempt if the session can resume and the original deadline, total output allowance and continuation reserve permit. Each segment counts against the original budget. The first valid final within those limits is scored under the original rubric.')),
     node('p',text(
-     '重试仍超时，或正式总输出预算耗尽时，在同一会话开启一次 15 分钟收卷窗。有效补交稿按原量规评 MC、RMC，SMC 为 0。收卷窗结束仍无有效终稿，MC、RMC、SMC 全部为 0。已交卷的数学或工程交付错误直接结算。',
-     'A second timeout or exhaustion of the formal output budget opens one 15-minute collection window in the same session. A valid submission in that window is scored for MC and RMC under the original rubric, with zero SMC. If the window closes without a valid final, all three scores are zero. Mathematical and engineering delivery errors in submitted answers are assessed as delivered.')));
-   const policy=node('a',text('1.4.1 执行政策','1.4.1 execution policy'));
-   policy.href='versions/1.4.1/execution-policy.json';
+     '开放证明超时、其他交付重试仍超时，或正式总输出或续接预留耗尽时，在同一会话开启一次 15 分钟收卷窗。有效补交稿按原量规评 MC、RMC，SMC 为 0。收卷窗结束仍无有效终稿，MC、RMC、SMC 全部为 0。已交卷的数学或工程交付错误直接结算。',
+     'An open-proof timeout, a second timeout for other deliveries, or exhaustion of the formal output budget or continuation reserve opens one 15-minute collection window in the same session. A valid submission in that window is scored for MC and RMC under the original rubric, with zero SMC. If the window closes without a valid final, all three scores are zero. Mathematical and engineering delivery errors in submitted answers are assessed as delivered.')));
+   const policy=node('a',text('1.4.1 新施考执行政策','1.4.1 policy for new exams'));
+   policy.href='versions/1.4.1/exam-execution-policy.json';
    flow.append(policy);
   }else flow.append(node('p',text(
    '三道新增高难度证明各限 3 小时，最后 20 分钟在时限内整理交卷。新执行协议发中性时间提醒，超时只强制收卷一次，无额外 10 分钟整理时段，也不重试。实收答卷独立评 MC／RMC，超时 SMC 为 0。开放证明的首答也各限 3 小时，且不重试。',

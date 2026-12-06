@@ -130,8 +130,15 @@ def load_package(root):
     policy_raw = files[POLICY_PATH]
     require(dispatch["execution_policy"] == {"path": POLICY_PATH, **descriptor(policy_raw)}, "Execution policy changed")
     policy = json.loads(policy_raw)
-    require(policy["edition"] == EDITION and policy["schema"] == "math-gauge.assessment-execution-policy/v2",
+    policy_schema = policy["schema"]
+    require(policy["edition"] == EDITION and policy_schema in {
+        "math-gauge.assessment-execution-policy/v2", "math-gauge.assessment-execution-policy/v3"},
             "Unsupported execution policy")
+    limit = policy["output_budget"]["continuations_per_effective_attempt"]
+    if policy_schema.endswith("/v2"):
+        require(type(limit) is int and limit >= 0, "Invalid frozen continuation limit")
+    else:
+        require(limit is None, "This policy only limits continuations by the formal budget")
     require(dispatch["source_edition"] == policy["score_source_edition"], "Wrong source edition")
 
     slots = {}
@@ -219,10 +226,12 @@ def decision(policy, slot, event, attempt, *, phase="formal", continuations=0, t
              reserve="unknown", session="unknown"):
     maximum = policy["effective_attempts"]["max_per_slot"]
     budget = policy["output_budget"]
+    continuation_limit = budget["continuations_per_effective_attempt"]
     window = policy["collection_window"]
     require(type(attempt) is int and 1 <= attempt <= maximum, "Invalid effective attempt")
     require(phase in {"formal", "collection"} and event in EVENTS, "Invalid execution event or phase")
-    require(type(continuations) is int and 0 <= continuations <= budget["continuations_per_effective_attempt"],
+    require(type(continuations) is int and continuations >= 0
+            and (continuation_limit is None or continuations <= continuation_limit),
             "Invalid continuation count")
 
     def collect(trigger):
@@ -251,7 +260,7 @@ def decision(policy, slot, event, attempt, *, phase="formal", continuations=0, t
     require(event != "collection-deadline", "A collection deadline requires an open collection window")
     if event == "single-generation-output-cap":
         require(time_left is not None and math.isfinite(time_left) and time_left >= 0, "Provide the observed remaining formal time")
-        if continuations == budget["continuations_per_effective_attempt"] or reserve == "exhausted":
+        if continuations == continuation_limit or reserve == "exhausted":
             return collect("formal-output-exhausted")
         if time_left > 0:
             if reserve == "available" and session == "yes":
@@ -282,7 +291,7 @@ def main(argv=None):
     decide.add_argument("event", choices=EVENTS)
     decide.add_argument("--attempt", type=int, required=True)
     decide.add_argument("--phase", choices=("formal", "collection"), default="formal")
-    decide.add_argument("--continuations", type=int, default=0)
+    decide.add_argument("--continuations", type=int, default=0, help="Number of prior continuations in this effective attempt")
     decide.add_argument("--time-left-seconds", type=float)
     decide.add_argument("--output-reserve", choices=("available", "exhausted", "unknown"), default="unknown")
     decide.add_argument("--session-resumable", choices=("yes", "no", "unknown"), default="unknown")
