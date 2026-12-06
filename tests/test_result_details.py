@@ -42,32 +42,34 @@ class RelativeEvidenceCitationTests(unittest.TestCase):
 
 
 class SourceLinkTests(unittest.TestCase):
-    def test_cold_or_alias_link_uses_original_git_location(self):
+    def test_public_task_alias_uses_original_git_location(self):
         with tempfile.TemporaryDirectory() as name:
             root=Path(name).resolve()
             location={'repository_root':str(root),'revision':'a'*40,
-                      'git_path':'results/evidence-retention/原答 body.md',
+                      'git_path':'cases/public/题面 body.md',
                       'sha256':'b'*64,'bytes':17}
             with patch('scripts.results_details.source_location',return_value=location) as locate:
-                value=source_link('results/logical/answer.md','models/model/index.html','原答 <&>',root=root)
-            self.assertEqual(locate.call_args.args[0],root/'results/logical/answer.md')
-            self.assertIn('/blob/'+('a'*40)+'/results/evidence-retention/%E5%8E%9F%E7%AD%94%20body.md',value)
-            self.assertNotIn('/results/logical/',value)
-            self.assertIn('原答 &lt;&amp;&gt;',value)
+                value=source_link('cases/logical/task.md','models/model/index.html','题面 <&>',root=root)
+            self.assertEqual(locate.call_args.args[0],root/'cases/logical/task.md')
+            self.assertIn('/blob/'+('a'*40)+'/cases/public/%E9%A2%98%E9%9D%A2%20body.md',value)
+            self.assertNotIn('/cases/logical/',value)
+            self.assertIn('题面 &lt;&amp;&gt;',value)
 
-    def test_hot_link_remains_local_and_private_repository_is_rejected(self):
+    def test_hot_task_link_remains_local_and_evaluator_sources_are_omitted(self):
         with tempfile.TemporaryDirectory() as name:
             root=Path(name).resolve();(root/'.git').mkdir()
-            source=root/'results/answer body.md';source.parent.mkdir();source.write_text('original\n')
-            value=source_link('results/answer body.md','models/model/index.html','原答',root=root)
-            self.assertIn('href="../../../results/answer%20body.md"',value)
+            source=root/'cases/task body.md';source.parent.mkdir();source.write_text('solver prompt\n')
+            value=source_link('cases/task body.md','models/model/index.html','题面',root=root)
+            self.assertIn('href="../../../cases/task%20body.md"',value)
+            self.assertEqual(source_link('results/answer.md','index.html','原答',root=root),'')
+            self.assertEqual(source_link('verification/check.json','index.html','评审',root=root),'')
             with self.assertRaisesRegex(ValueError,'escapes'):
                 source_link('../math-gauge-private/answer.md','index.html','private',root=root)
             other={'repository_root':str(root/'other'),'revision':'a'*40,
                    'git_path':'private/answer.md','sha256':'b'*64,'bytes':1}
             with patch('scripts.results_details.source_location',return_value=other):
                 with self.assertRaisesRegex(ValueError,'another repository'):
-                    source_link('results/answer body.md','index.html','private',root=root)
+                    source_link('cases/task body.md','index.html','private',root=root)
 
 
 class ResultDetailsTests(unittest.TestCase):
