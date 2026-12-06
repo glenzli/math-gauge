@@ -31,7 +31,7 @@
 
 原外部分发包含11个配置的200题；已回交5个配置的94题，包括Claude三个配置、Kimi与DeepSeek。92份正常交卷，另有2题截止未交卷并按原成果边界结算；当时尚余6个配置的106题未回交，GLM跳过；这份历史分发记录保留。当前1.2.0已按用户选择下架GLM 5.3、Gemini 3.8 Flash与Gemini 4 Argon，不再列入待测或默认导出，其他入选配置继续等待回交。包内保留原题、配置自己的原答及交付文件、统一候选提示和回交工具；候选材料与评审材料分开。尚未回交项保持未知，不提前赋予提升。[续答包指南](neutral-revision-harness.md)
 
-底层资源记录保留基础测试、采纳续答与合计。206次有效续答全额进入资源统计，含3次各计一次的旧中性试答；纯系统失败的物理请求另作重试留档。20%权重只用于数学计分。已确认的容量和网络系统故障单列重试。首页成本参考显示合计成本，耗时参考采用12道共有计时的公开题并单列整章形式化。缺失时间或用量保持未知，累计候选执行时间和并行批次跨度分别保留。原内容两率与额外成果观察属于首答诊断，数学画像可独立切换首答与含续答阶段。[计时说明](answer-timings.md)
+底层资源记录保留基础测试、采纳续答与合计。206次有效续答全额进入资源统计，含3次各计一次的旧中性试答；纯系统失败的物理请求另作重试留档。20%权重只用于数学计分。已确认的容量和网络系统故障单列重试。首页成本参考显示合计成本，耗时参考采用12道共有计时的公开题并单列整章形式化。缺失时间或用量保持未知，累计候选执行时间和并行批次跨度分别保留。原内容两率与额外成果观察属于首答诊断，数学画像可独立切换首答与含续答阶段。计时说明
 
 本次68份外部答卷与导出父答和实际提示逐字对应，原生最终事件与保存的正文一致。两次本地封卷恢复复用同一原生成功答卷，没有新增候选调用或重答。Kimi原生金额标记为未知口径，未作为实际计费；按已留存Kimi Standard费率对完整用量重算API参考成本，原始金额和核算依据另存。[成本口径](cost-reference.md)
 
@@ -45,9 +45,9 @@ GLM 5.3在1.1.0保留原“部分测试”展示：39题中21份正常交卷、5
 
 公有投影只暴露允许的公有逐题材料与匿名合并总分、数量和不透明散列。私有题号、题文、原答、评审及执行源路径保持私有。候选包与操作者规则包分开，候选不接收旧等级或失分提示。[续答协议](../protocol/neutral-revision.md) · [回交指南](neutral-revision-harness.md)
 
-DeepSeek本次26题由Codex coordinator按完整交卷及补回的原文件复核：1题续答自身三项全满，24题正常final；1题截止原稿仅评MC，另1题无正文计0。补件未产生新候选调用，原生final和已有原附件均保持原字节。新增判断的实际AI归属与五轴引文单独留存。[本批报告](../results/edition-reassessments/v1.2.0/deepseek-v4.1-flash-1017/20261110/REPORT.md)
+DeepSeek本次26题由Codex coordinator按完整交卷及补回的原文件复核：1题续答自身三项全满，24题正常final；1题截止原稿仅评MC，另1题无正文计0。补件未产生新候选调用，原生final和已有原附件均保持原字节。新增判断的实际AI归属与五轴引文单独留存。本批报告
 
-首答的事后审核更正通过[独立补充层](theorem-extension-review-corrections.md)重放原门槛与80／20计分；运行时冻结的续答选择、父答桥、调用和资源证据不改写。
+首答的事后审核更正通过独立补充层重放原门槛与80／20计分；运行时冻结的续答选择、父答桥、调用和资源证据不改写。
 
 ## English
 
@@ -59,4 +59,4 @@ The local edition includes 206 revisions across 17 configurations, with 102 full
 
 Of the original200 tasks packaged across11 external configurations,94 have returned from five configurations:three Claude configurations, Kimi and DeepSeek. They comprise92 normal finals and two settled cutoff deliveries. At that time,106 tasks across six configurations remained unreturned and GLM was skipped; that historical distribution record is retained. By user selection, GLM5.3, Gemini3.8 Flash and Gemini4 Argon are now withdrawn from the1.2.0 cohort, pending list, profiles and default exports, independently of score thresholds. Their1.1.0 and earlier displays, A1 answers, reviews and frozen packages remain unchanged. All206 effective adopted continuations enter resource accounting in full, with each reused pilot counted once and pure system failures retained separately in retry history. Confirmed system failures remain in retry history. The homepage compares17 configurations on the same12 shared public non-Lean tasks, with the chapter run separate. Kimi uses the retained Standard reference rather than its native unknown-basis amount; DeepSeek uses the unchanged archived peak tariff and inclusive-cache receipt normalization. Original content rates and surplus observations remain first-answer diagnostics. The published task suite remains1.0.0; this adoption is local.
 
-Post-observation corrections to first-answer reviews use a [separate addendum](theorem-extension-review-corrections.md). The shared scorer replays the original gates and80/20 blend without rewriting frozen revision selections, native parent bridges, calls or resource evidence.
+Post-observation corrections to first-answer reviews use a separate addendum. The shared scorer replays the original gates and80/20 blend without rewriting frozen revision selections, native parent bridges, calls or resource evidence.

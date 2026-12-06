@@ -6,7 +6,14 @@
  const additionalCharts=document.getElementById('local-added-chart-rows');
  if(M.d.benchmark_version==='1.4.0'&&additionalCharts){
   for(const template of additionalCharts.content.children){
-   document.getElementById(template.dataset.chart)?.append(template.content.cloneNode(true));
+   const chart=document.getElementById(template.dataset.chart);
+   if(!chart)continue;
+   const existing=new Set([...chart.children].map(row=>row.dataset.model));
+   for(const row of template.content.children){
+    if(existing.has(row.dataset.model))continue;
+    chart.append(row.cloneNode(true));
+    existing.add(row.dataset.model);
+   }
   }
  }
  const {d,state,node,table,f}=M,english=()=>state.lang==='en',text=(zh,en)=>english()?en:zh,progress=d.active_score;

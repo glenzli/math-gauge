@@ -1,5 +1,7 @@
 # Math Gauge
 
+- Public outputs contain solver-visible tasks and attachments, published metrics and aggregate diagnostics. Keep candidate answers, solutions, evaluator-only case files and exact execution records in the private evidence repository. Prepare detailed audits in a separate evaluator workspace.
+
 - Evidence storage component0.1.0 is evaluator-only: evidence_retention.py owns local Git cold reads and explicit temporary materialization; scripts/retain_evidence.py owns reviewed preparation/pruning/recovery. Preserve original record/review/seal bytes and current mathematical source. Index fixed full source commits, blob/path/size/SHA256 and regular modes; no network fetch or fallback from damaged hot files. Keep public/private indexes separate and the candidate controller free of this reader. Cold archival payload is not a new mathematical or execution judgment.
 
 - First read README.md, protocol/evaluation.md, protocol/result-record.md and the relevant case's complete material.

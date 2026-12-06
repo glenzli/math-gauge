@@ -1,4 +1,4 @@
-"""Own versioned display assets, existing public excerpts and atomic static-file writes."""
+"""Own versioned display assets and atomic static-file writes."""
 import base64
 import hashlib
 import html
@@ -9,7 +9,12 @@ from pathlib import Path, PurePosixPath
 import posixpath
 import re
 import tempfile
+from scripts.results_harness import display_harness_labels
 from scripts.results_presentation import display_model_names
+from scripts.results_privacy import display_data, display_html, evaluator_asset
+
+
+_SCORE_DOWNLOAD = re.compile(r'(?:versions/[^/]+/)?downloads/[^/]+-combined(?:-capability|-strict)?(?:-retry)?\.json')
 
 
 def encoded(value):
@@ -79,34 +84,17 @@ class DisplayAssets:
             scripts.append('<script defer src="' + match[1] + '"></script>')
             return ""
         value = re.sub(r'<script\s+src="([^"]*assets/versioned/[^"?]+\.js)"></script>', deferred, value)
-        if "data-lazy-record=" in value:
-            scripts.append('<script defer src="' + self.relative(page, self.versions["assets/records.js"]) + '"></script>')
         return value.replace("</head>", "".join(scripts) + "\n</head>")
-
-    def excerpts(self, page, value):
-        if not page.startswith("models/") or not page.endswith("/index.html"):
-            return value
-        def excerpt(match):
-            if len(match[3].encode("utf-8")) < 2048:
-                return match[0]
-            text = html.unescape(match[3])
-            target = self.add("assets/record.txt", text)
-            href = html.escape(self.relative(page, target), quote=True)
-            return ('<pre' + match[1] + ' data-lazy-record="' + href + '" data-record-code-class="'
-                    + match[2] + '"><code><a href="' + href + '" target="_blank" rel="noreferrer">'
-                    '<span data-lang-content="zh">查看原始记录 ↗</span>'
-                    '<span data-lang-content="en">View original record ↗</span></a></code></pre>')
-        return re.sub(r'<pre\b([^>]*)><code class="([\w -]+)">([^<]*)</code></pre>', excerpt, value)
 
 
 def prepare_publication(files, source_root):
     """Prepare the complete output graph before changing an existing publication."""
-    files = dict(files)
+    files = {name: value for name, value in files.items() if not evaluator_asset(name)}
     assets = DisplayAssets(files)
     assets.prepare(source_root)
     for page, value in list(files.items()):
         if page.endswith(".html"):
-            files[page] = assets.page(page, assets.excerpts(page, value))
+            files[page] = assets.page(page, display_html(page, value))
     return files
 
 
@@ -135,19 +123,30 @@ def write_publication(destination, files, *, retired=()):
         part = Path(name)
         if part.is_absolute() or ".." in part.parts or not (dest / part).resolve().is_relative_to(dest.resolve()):
             raise ValueError("Generated page path escapes site directory")
+    public = {}
+    for name, value in files.items():
+        if evaluator_asset(name):
+            continue
+        if name.endswith('.json'):
+            record = json.loads(value)
+            projected = display_data(display_harness_labels(record) if _SCORE_DOWNLOAD.fullmatch(name) else record)
+            if projected != record:
+                value = json.dumps(projected, ensure_ascii=False, indent=2) + '\n'
+        public[name] = value
     # Keep old dependencies available until every new document is atomically installed.
-    order = sorted(files, key=lambda name: (name == "index.html", name.endswith(".html"), name))
+    order = sorted(public, key=lambda name: (name == "index.html", name.endswith(".html"), name))
     for name in order:
-        atomic_write(dest / name, files[name])
-    atomic_write(manifest, json.dumps(sorted(files), indent=2) + "\n")
-    for name in (set(previous) | set(retired)) - set(files):
+        atomic_write(dest / name, public[name])
+    atomic_write(manifest, json.dumps(sorted(public), indent=2) + "\n")
+    for name in (set(previous) | set(retired)) - set(public):
         target = dest / name
         if target.is_file():
             target.unlink()
 
 
 def data_literal(value):
-    return json.dumps(display_model_names(value), ensure_ascii=False, separators=(',', ':')).replace('<','\\u003c').replace('&','\\u0026').replace('\u2028','\\u2028').replace('\u2029','\\u2029')
+    data = display_data(display_harness_labels(display_model_names(value)))
+    return json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('<','\\u003c').replace('&','\\u0026').replace('\u2028','\\u2028').replace('\u2029','\\u2029')
 
 
 class ProseBlocks(HTMLParser):
@@ -172,6 +171,7 @@ class ProseBlocks(HTMLParser):
 
 
 def lazy_prose(page, source, files):
+    source = display_html(page, source)
     for begin,inner,end,close in reversed(ProseBlocks(source).blocks):
         content=source[inner:end]
         if len(content.encode())<1200 or 'data-lazy-record=' in content or '<button' in content:

@@ -9,6 +9,7 @@ import re
 from math_gauge.scoring import score_first_submission, score_retested_local_proofs
 from scripts.results_editions import chart_scenes, relative
 from scripts.results_publication import DisplayAssets, atomic_write, digest
+from scripts.results_privacy import display_data, display_html
 from scripts.results_rankings import category_rankings, set_published_scores
 from scripts.render_results_site import gap_diagnostics, selected_result
 
@@ -227,13 +228,14 @@ def add_model_profile_stylesheet(document, page, stylesheet):
 
 def edition_page_files(page, envelope, document, *, controllers=None):
     """Register one page payload and only the controllers it needs."""
-    body = literal(envelope)
+    body = literal(display_data(envelope))
     key = digest(body)
     asset = 'assets/data/' + key + '.js'
     files = {
         f'data/editions/{EDITION}/' + page.removesuffix('.html') + '.json': body + '\n',
         asset: 'window.MGEditionData(' + literal(key) + ',' + body + ');\n',
     }
+    document = display_html(page, document)
     matched = CONFIG.search(document)
     if matched is None:
         raise ValueError('The shared edition configuration is missing')

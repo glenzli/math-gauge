@@ -8,7 +8,7 @@
 
 后续修好的工程不回填初答工程分。中性续答没有 Lean 任务，故“首答／含续答”两阶段使用同一初答与原有三轮自查成绩，不再80／20折算。“首答”阶段仍包含原 benchmark 规定的自查轨迹。无正常最终交付时沿用原 SMC 提交规则；未测或待核准保持未知区间，不重新归一化。
 
-已为全部23个保留配置建立[来源投影](../results/formalization-profile/v0.1.0/index.json)，页面仍按当前入选名单展示，撤下模型不因此回榜。覆盖按三个 Lean 子类统计，不是题目或家族数。历史1.1.0保持七轴，1.0.0没有画像。没有新增模型测试、数学判卷或编译，原七轴、开放研究能力、主榜三分与原始审核均保留。
+已为全部23个保留配置建立来源投影，页面仍按当前入选名单展示，撤下模型不因此回榜。覆盖按三个 Lean 子类统计，不是题目或家族数。历史1.1.0保持七轴，1.0.0没有画像。没有新增模型测试、数学判卷或编译，原七轴、开放研究能力、主榜三分与原始审核均保留。
 
 ## English
 
@@ -18,7 +18,7 @@ Strict credit requires every substantive task requirement. One missing obligatio
 
 Both stages retain the same initial answers and original three-round trajectory because neutral revisions exclude Lean. Repairs never replace initial engineering. Preserve known failures, genuine unknowns and fixed denominators. All 23 retained configurations have bound projections, with current cohort filtering unchanged. Historical 1.1.0 retains seven axes and 1.0.0 has none. No new calls, judgments or compilation are performed; source reviews and main scores remain intact.
 
-[完整方法 / Specification](../protocol/formalization-profile.md) · [来源索引 / Sources](../results/formalization-profile/v0.1.0/index.json) · [数学画像 / Profile](../site/index.html?edition=1.2.0#mathematical-profile)
+[完整方法 / Specification](../protocol/formalization-profile.md) · 来源索引 / Sources · [数学画像 / Profile](../site/index.html?edition=1.2.0#mathematical-profile)
 
 本地补齐或核验使用 `python3 scripts/assess_formalization_profiles.py --write` 及不带 `--write` 的检查命令。新增模型先补齐原画像与 SMC 来源，再生成本组件；命令不调用模型，已采用模型投影须逐字不变。
 

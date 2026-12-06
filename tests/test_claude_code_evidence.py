@@ -26,7 +26,7 @@ class ClaudeCodeEvidenceTests(unittest.TestCase):
         prompt, answer = b"Frozen question", b"Full answer"
         model, effort, session, cwd = "claude-opus-5-5[1m]", "max", "original-session", "/original/work"
         catalog = ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
-        argv = ["tclaude", "-p", "--model", model, "--effort", effort, "--session-id", session,
+        argv = ["claude-fixture", "-p", "--model", model, "--effort", effort, "--session-id", session,
                 "--tools", ",".join(catalog), "--strict-mcp-config", "--disable-slash-commands",
                 "--setting-sources", "user"]
         launch = {"argv": argv, "cwd": cwd, "session_id": session, "resume": not fresh,

@@ -244,37 +244,9 @@ class CurrentSiteTests(unittest.TestCase):
                 downloads.add('downloads/execution-anomalies.json')
             if SITE.load_attempt_history(SITE.ROOT) is not None:
                 downloads.add('downloads/execution-attempts.json')
-            # The complete delivered same-round engineering archive is public,
-            # including its native-file-URI source index. Authenticate every
-            # member through the selected answer's retained manifest.
             from math_gauge.records import evidence_bytes
-            for model in self.source_data['models']:
-                folder = ROOT / Path(model['source_record']).parent
-                record = json.loads((ROOT / model['source_record']).read_bytes())
-                delivery = model.get('c003_continuation', {}).get('delivery_evidence')
-                if delivery:
-                    rounds = delivery
-                elif model.get('record_kind') in {'native_harness', 'paper_observation'}:
-                    rounds = record['selfcheck_rounds']
-                else:
-                    rounds = [row for row in record['records'] if
-                        row['id'].startswith('MG-C003:alignment:') or
-                        row['id'] in {'MG-C003:R1', 'MG-C003:R2', 'MG-C003:R3'}]
-                for row in rounds:
-                    source = row.get('source', {}).get('engineering_manifest')
-                    if source is None:
-                        continue
-                    response = row.get('final_text') if delivery else row.get('response')
-                    original = evidence_bytes(folder, response)
-                    manifest = json.loads(evidence_bytes(folder, source))
-                    self.assertEqual(manifest['original_response_sha256'], hashlib.sha256(original).hexdigest())
-                    self.assertIs(manifest['source_repaired'], False)
-                    self.assertIs(manifest['cross_round_union'], False)
-                    answer = original.decode('utf-8')
-                    for name, item in manifest['files'].items():
-                        target = 'downloads/engineering/' + source['sha256'] + '/' + name
-                        downloads.add(target)
-                        self.assertEqual(before[target], evidence_bytes(folder, item))
+            from scripts.results_privacy import display_data, evaluator_asset
+            self.assertFalse(any(evaluator_asset(name) for name in before))
             from math_gauge.dot_rerun_admission import MODEL as DOT_ID, load_public as load_dot
             from math_gauge.dot_rerun_timings import load_public as load_dot_timings
             dot = load_dot(ROOT)
@@ -283,7 +255,8 @@ class CurrentSiteTests(unittest.TestCase):
                 for mode, suffix in [('partial',''), ('capability','-capability'), ('strict','-strict')]:
                     name = 'downloads/'+DOT_ID+'-combined'+suffix+'-retry.json'
                     downloads.add(name)
-                    self.assertEqual(before[name], evidence_bytes(ROOT, dot['revised']['scores'][mode]))
+                    retained = json.loads(evidence_bytes(ROOT, dot['revised']['scores'][mode]))
+                    self.assertEqual(json.loads(before[name]), display_data(SITE.display_harness_labels(retained)))
                     self.assertIn('versions/1.3.0/'+name, before)
                     self.assertNotIn('versions/1.1.0/'+name, before)
                 first = json.loads(before['data/editions/1.1.0/index.json'])['data']['models']
@@ -294,9 +267,9 @@ class CurrentSiteTests(unittest.TestCase):
                 downloads.add(clock_path)
                 clock_download = json.loads(before[clock_path])
                 if receipt := dot_clock.get('clock_receipt'):
-                    self.assertEqual(clock_download.pop('replacement_observations'), receipt['subjects'])
+                    self.assertEqual(clock_download.pop('replacement_observations'), display_data(receipt['subjects']))
                     self.assertTrue(clock_download.pop('native_work_clock_scope'))
-                self.assertEqual(clock_download, dot_clock['report'])
+                self.assertEqual(clock_download, display_data(dot_clock['report']))
             self.assertEqual({p for p in before if p.startswith('downloads/')}, downloads)
             for model in self.data['models']:
                 manifest = json.loads(evidence_bytes(ROOT, model['neutral_revision']['manifest']))
@@ -306,7 +279,8 @@ class CurrentSiteTests(unittest.TestCase):
                     selected = load_public(ROOT, model['id'])['revised']
                 for mode, suffix in [('partial',''), ('capability','-capability'), ('strict','-strict')]:
                     path='downloads/'+model['id']+'-combined'+suffix+'-retry.json'
-                    self.assertEqual(before[path], evidence_bytes(ROOT, selected[mode]))
+                    retained = json.loads(evidence_bytes(ROOT, selected[mode]))
+                    self.assertEqual(json.loads(before[path]), display_data(SITE.display_harness_labels(retained)))
             source_downloads=set()
             for model in self.source_data['models']:
                 for mode, suffix in [('partial',''), ('capability','-capability'), ('strict','-strict')]:
@@ -314,7 +288,7 @@ class CurrentSiteTests(unittest.TestCase):
                         path='versions/1.1.0/downloads/'+model['id']+'-combined'+suffix+tail+'.json'
                         source_downloads.add(path)
                         score=(model['combined'] if condition=='single_attempt' else model['retry']['combined']) if mode=='partial' else model[mode][condition]
-                        self.assertEqual(json.loads(before[path]), score)
+                        self.assertEqual(json.loads(before[path]), display_data(SITE.display_harness_labels(score)))
             self.assertEqual({path for path in before if path.startswith('versions/1.1.0/downloads/')
                               and '-combined' in path}, source_downloads)
             timings=json.loads(before['downloads/timing-reference.json'])
@@ -324,7 +298,7 @@ class CurrentSiteTests(unittest.TestCase):
                 self.assertEqual(row['summaries'], dot_clock['report']['summaries'])
                 self.assertEqual(row.get('chapter_bounds_seconds'), dot_clock.get('chapter_bounds_seconds'))
                 self.assertEqual(timings.pop('additions'), [dot_clock['source']])
-            self.assertEqual(timings,SITE.build_reference(SITE.ROOT,display_data=self.data))
+            self.assertEqual(timings,display_data(SITE.build_reference(SITE.ROOT,display_data=self.data)))
             owned = json.loads(before['generated-pages.json'])
             self.assertEqual(set(before), set(owned)|{'generated-pages.json'})
             self.assertIn('method.html',owned)
@@ -720,6 +694,32 @@ class CurrentSiteTests(unittest.TestCase):
                 criterion = criteria[0]
                 key = next(criterion[k] for k in ('id', 'criterion_id', 'dimension_id') if k in criterion)
                 self.assertIn(key, review_markdown(evidence['review']))
+
+
+class PublicationLabelTests(unittest.TestCase):
+    def test_public_execution_labels_omit_wrapper_data_and_keep_scores(self):
+        from scripts.results_publication import data_literal, write_publication
+
+        record = {
+            'model_label': 'Example · effort high · wclaude v0.1.12',
+            'harness': {'name': 'Claude Code', 'version': '2.1.331',
+                        'wrapper_versions': {'mg_harness': '0.3.0', 'wclaude': '0.1.12'}},
+            'metrics': {'earned': {'confirmed': 26.5}},
+        }
+        expected = {
+            'model_label': 'Example · effort high',
+            'harness': {'name': 'Claude Code', 'version': '2.1.331'},
+            'metrics': record['metrics'],
+        }
+        self.assertEqual(json.loads(data_literal(record)), expected)
+        with tempfile.TemporaryDirectory() as folder:
+            raw = json.dumps(record).encode('utf-8')
+            download = 'versions/1.0.0/downloads/example-combined-retry.json'
+            evidence = 'downloads/engineering/example/metadata.json'
+            write_publication(folder, {download: raw, evidence: raw})
+            self.assertEqual(json.loads((Path(folder) / download).read_bytes()), expected)
+            self.assertFalse((Path(folder) / evidence).exists())
+            self.assertIn('wrapper_versions', json.loads(raw)['harness'])
 
 
 class NativeObligationDisplayTests(unittest.TestCase):

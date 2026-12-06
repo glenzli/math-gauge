@@ -5,6 +5,9 @@ import re
 
 _SUPERSCRIPTS = str.maketrans('0123456789', '⁰¹²³⁴⁵⁶⁷⁸⁹')
 _DIGITS = str.maketrans('⁰¹²³⁴⁵⁶⁷⁸⁹', '0123456789')
+_WRAPPED_CLI = r'\b[a-z](?:claude|codex)\b'
+WRAPPED_CLI = re.compile(_WRAPPED_CLI, re.I)
+_WRAPPER_SUFFIX = re.compile(r'\s*·\s*' + _WRAPPED_CLI + r'(?:\s+v?\d[\w.-]*)?', re.I)
 _DSH_NOTE = ('使用DeepSeek Harness（DSH）时，多道题因推理过程过长、'
              '耗尽最大输出预算而未能交卷，因此改用Codex CLI执行。')
 
@@ -53,10 +56,18 @@ def render_harness_notes(notes):
 
 
 def display_harness_labels(value):
+    """Project model and execution labels from metadata without exposing wrapper identities."""
     if isinstance(value, list):
         return [display_harness_labels(item) for item in value]
     if isinstance(value, dict):
-        return {key: (re.sub(r'\s*·\s*(?:tclaude|tcodex)\b(?:\s+v?\d[\w.-]*)?', '', item, flags=re.I)
-                      if key == 'model_label' and isinstance(item, str)
-                      else display_harness_labels(item)) for key, item in value.items()}
+        result = {}
+        for key, item in value.items():
+            if key == 'model_label' and isinstance(item, str):
+                result[key] = _WRAPPER_SUFFIX.sub('', item)
+            elif key == 'wrapper_versions' and isinstance(item, dict):
+                result[key] = {name: version for name, version in item.items()
+                               if not WRAPPED_CLI.fullmatch(name)}
+            else:
+                result[key] = display_harness_labels(item)
+        return result
     return value

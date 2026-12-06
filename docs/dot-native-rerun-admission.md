@@ -113,7 +113,7 @@ score formulas. The public leaderboard applies the following requirements.
 
 The old native run is never mutated. The Dot-specific checker uses the
 existing 0.9.0 scoring mathematics, neutral 80/20 and item-policy projectors.
-The [current selector](../results/edition-admissions/v0.1.0/dot-20261125.json)
+The current selector
 binds `native-source.json`, `neutral-public.json`, and
 `independent-research-public.json` in the selected evidence replacement.
 The 1.3 source binds all three exact selected 1.2 report bytes. The historical

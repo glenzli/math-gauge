@@ -2,7 +2,7 @@
 
 The source score owner validates both editions. This module only projects their
 public display values and gives the browser immutable, content-addressed data.
-Original mathematical prose is shared between editions and loaded on demand.
+Public explanatory prose is shared between editions and loaded on demand.
 """
 import copy
 import hashlib

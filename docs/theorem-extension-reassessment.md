@@ -37,7 +37,7 @@ TX 的 SMC 仍是二值：原题 B2 且完整达到 R3，并符合原有错误�
 
 本轮是后验量规修订，不是盲测、预注册或新一轮求解器测试。新评绑定实际选定原答、旧评、新标准和有效旧报告的散列；旧 B、旧 R 和改判理由均保留。相同原文字节复用数学复评，但不同条件的选择与原评来源分别绑定，不跨尝试取并集或择优。
 
-1.0.0 已发布题包、标签、资产与兼容清单保持不变。原0.6.0／1.0.0执行身份与旧六视图不改，1.1在独立[评审目录](../results/edition-reassessments/v1.1.0/transition.json)上叠加。聚合0.9.0／MC0.3.0／SMC0.2.0的算术、固定权重与分母不变；其余题的判定、错误扣罚、提交状态、两率、手稿观察、成本和耗时继续使用原证据。
+1.0.0 已发布题包、标签、资产与兼容清单保持不变。原0.6.0／1.0.0执行身份与旧六视图不改，1.1在独立评审目录上叠加。聚合0.9.0／MC0.3.0／SMC0.2.0的算术、固定权重与分母不变；其余题的判定、错误扣罚、提交状态、两率、手稿观察、成本和耗时继续使用原证据。
 
 公开题的模型页同时列出当前 R、复评理由和原答／原评链接；私有题仅进入匿名合并成绩。
 
@@ -49,4 +49,4 @@ R1 recognizes useful local progress; R2 a complete substantive extension on a na
 
 This is an explicitly post-observation rubric revision. The coordinator, Astra6 and Sol6.2Max agreed on standards before formal reassessment; actual case reviewers and boundary cross-checks are attributed separately. AI consensus is not human mathematical approval. All original source bytes, execution versions, reviews, old scores and1.0 release assets remain intact. Other mathematical judgments, weights, error penalties, rates, costs and timings are unchanged. The table above compares retained RMC before/after on the fixed100-point frame; SMC is shown in the final column.
 
-核验范围及结果见[本地核验摘要](../results/edition-reassessments/v1.1.0/validation.json)。
+核验范围及结果见本地核验摘要。

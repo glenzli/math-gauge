@@ -1,8 +1,8 @@
 # 总成本参考
 
-应用户要求，当前 1.2.0／1.3.0 的 Dot (261125) 按已付订阅内的本轮 **$0 额外费用**计入当前费用比较。该数字不是底层推理成本或订阅费；用量、底层模型 SKU 和原生 API 价格仍未知。历史配置的留档计价不变。[补采来源](../results/dot-native-timings/v0.1.0/dot-20261125/evidence-replacement-v1/index.json)。
+应用户要求，当前 1.2.0／1.3.0 的 Dot (261125) 按已付订阅内的本轮 **$0 额外费用**计入当前费用比较。该数字不是底层推理成本或订阅费；用量、底层模型 SKU 和原生 API 价格仍未知。历史配置的留档计价不变。补采来源。
 
-In current editions 1.2.0 and 1.3.0, the user counts Dot (261125) as **$0 additional cost for this run under the existing subscription**. This is not the inference cost or subscription price; token usage, backend SKU and native API pricing remain unknown. Historical cost observations are unchanged. [Replacement source](../results/dot-native-timings/v0.1.0/dot-20261125/evidence-replacement-v1/index.json).
+In current editions 1.2.0 and 1.3.0, the user counts Dot (261125) as **$0 additional cost for this run under the existing subscription**. This is not the inference cost or subscription price; token usage, backend SKU and native API pricing remain unknown. Historical cost observations are unchanged. Replacement source.
 
 ## 1.3 独立开放研究
 
@@ -34,7 +34,7 @@ Sol 6.2 Max的42份采用答卷均有原生用量，按已核实的[官方Sol 6.
 
 Astra 6.2 Max的42份采用交付均有原生用量，以2026-11-19核实的[官方Standard短上下文价格](https://developers.openai.com/api/docs/models/gpt-6.2-astra)折算为 **$77.46**：每百万token输入$8、缓存读取$0.40、30分钟缓存写入$10、输出$40；本批缓存写入为0。3次纯系统中断及非数学环境探测不计入。官方对单次输入超过272K的请求另收2倍输入／缓存价、1.5倍输出价；现有终态累计计数不足以还原每次内部请求的上下文档位，因此此值明确采用短上下文统一参考价，不是实际订阅账单或逐请求完整计价。
 
-Gemini 4 Neon (xHigh) 的60份有效交付均有完整原生用量：42份基础答卷参考费用 **$88.9622955**，18份续答 **$48.8936544**，合计 **$137.8559499**。使用留存的Standard API参考价：每百万token非缓存输入$3、缓存输入$0.15、输出$15；thinking已在输出内，不重复计入。13次确认的纯系统中断仅留重试历史，不进入该总额。它不是订阅账单，后端SKU仍未独立认证。[本轮资源](../results/continuation-resources/v0.1.0/gemini-4-neon-xhigh-20261122.json)
+Gemini 4 Neon (xHigh) 的60份有效交付均有完整原生用量：42份基础答卷参考费用 **$88.9622955**，18份续答 **$48.8936544**，合计 **$137.8559499**。使用留存的Standard API参考价：每百万token非缓存输入$3、缓存输入$0.15、输出$15；thinking已在输出内，不重复计入。13次确认的纯系统中断仅留重试历史，不进入该总额。它不是订阅账单，后端SKU仍未独立认证。本轮资源
 
 Gemini4 Neon (xHigh) has complete native usage for all60 effective deliveries:42 base answers cost **$88.9622955** and18 adopted revisions **$48.8936544**, totaling **$137.8559499** at the retained Standard API reference tariff ($3 uncached input / $0.15 cached input / $15 output per million tokens). Thinking is already included in output. Thirteen confirmed system interruptions remain in retry history only. This is not a subscription invoice or independent backend-SKU verification.
 
@@ -66,7 +66,7 @@ Argon采用测试时有效的公开Standard限时五折价：每百万token普�
 
 Argon于2026-11-14通过订阅补测C003三轮，原生用量按上述快照折算为$3.9060102，主榜仍采用原39道初答，加三轮为$37.7417155。新失败起点仅用于接续，不作为第二份初答计入主榜；起点加三轮的补充测试额外参考消耗为$9.9117267，独立留档。订阅实付不作逐题分摊。
 
-Gemini 3.8 Flash于2026-11-15（新加坡时间）通过AGY订阅补跑C003三轮。当前参考总额为 **$22.49**：保留原39道初答$20.644864275，将旧三轮$2.762847075替换为新三轮$1.847472825，精确合计$22.4923371。三次非数学环境检查与一次已证实配置故障另记$0.107847825，不计入采用的42份交付。原$23.40771135费用快照保留，原初答计时不变；详见[补测费用来源](../results/v0.6.0/gemini-3.8-flash-high/20261105/supplements/c003-20261114/cost-source.json)。
+Gemini 3.8 Flash于2026-11-15（新加坡时间）通过AGY订阅补跑C003三轮。当前参考总额为 **$22.49**：保留原39道初答$20.644864275，将旧三轮$2.762847075替换为新三轮$1.847472825，精确合计$22.4923371。三次非数学环境检查与一次已证实配置故障另记$0.107847825，不计入采用的42份交付。原$23.40771135费用快照保留，原初答计时不变；详见补测费用来源。
 
 Gemini 4 Hydrogen（xhigh）通过AGY CLI1.5.7的consumer订阅运行，42份采用答卷的原生累计用量全部留存，含三轮固定自查。[官方Standard API价格](https://aistudio.google.com/docs/pricing#gemini-4-hydrogen)为每百万token普通输入$1.50、缓存命中$0.075、输出（含思考）$7.50，参考总额 **$51.63**；xhigh是同一型号的[思考档位](https://aistudio.google.com/docs/thinking)。该型号[只支持隐式缓存](https://aistudio.google.com/docs/caching)，没有适用的显式缓存写入或存储费用；原生未提供的写入计数仍保留为空。普通输入与缓存读取分别计价，思考量已包含在输出中。此值是统一API参考成本，订阅实际账单不作逐题分摊。
 
@@ -100,7 +100,7 @@ DeepSeek 主榜统一采用官方峰价：输入未命中、缓存命中和输�
 
 默认横轴为总成本，纵轴为 SMC。成本与耗时均使用从0开始的线性刻度，坐标距离按实际金额或分钟数成比例显示。可切换到耗时横轴或 RMC、MC，标题与坐标说明随选择更新。所有模型使用相同大小的点：实心表示39道初答均正常交卷；正常交卷不足39题的一律为空心，强制收取的数学内容不算正常交卷。此标记在成本／耗时和MC／RMC／SMC切换时保持一致，不按得分或审核覆盖判断。悬浮或键盘聚焦可查看数值及正常交卷数。
 
-耗时横轴取本版本耗时参考的日常题加权均值。1.2.0使用12道共有计时的公开非 Lean 题，含这些题的有效续答耗时。1.0.0和1.1.0保留五题样本。数学成绩来自共享评分器的当前采用答卷。[耗时参考](answer-timings.md)
+耗时横轴取本版本耗时参考的日常题加权均值。1.2.0使用12道共有计时的公开非 Lean 题，含这些题的有效续答耗时。1.0.0和1.1.0保留五题样本。数学成绩来自共享评分器的当前采用答卷。耗时参考
 
 Pareto 前沿保留无法同时在更低资源消耗和更高成绩上被另一个模型超过的点，至少一项严格更好才构成支配。成本前沿使用已核对费用与完整成绩，估算与成本下限点仅作观察。零费用位于线性坐标原点。耗时前沿使用共有样本的加权耗时与完整成绩。两种前沿均以粗虚线标示。
 
@@ -133,6 +133,6 @@ The three subscription self-check rounds add $3.9060102 at the frozen API refere
 
 ## Carbon High · 2026-11-15
 
-采用的39道初答及固定三轮自查按原生首次终态边界留档，42份采用交付的原生用量均已对齐。API参考总额为 **$73.52**，仅含本条件各槽采用尝试的候选原生累计用量；未交卷采用最后有效尝试。普通输入与缓存读取分别计价，思考量已包含在输出中；其他物理重试及安全审核辅助调用另存，不计入该参考总额。该API价格折算不等同于实际订阅账单。见[逐槽公开摘要](../results/v0.6.0/gemini-4-carbon-high/20261115/cost-reference.json)与[模型详情](../site/models/gemini-4-carbon-high/index.html)。
+采用的39道初答及固定三轮自查按原生首次终态边界留档，42份采用交付的原生用量均已对齐。API参考总额为 **$73.52**，仅含本条件各槽采用尝试的候选原生累计用量；未交卷采用最后有效尝试。普通输入与缓存读取分别计价，思考量已包含在输出中；其他物理重试及安全审核辅助调用另存，不计入该参考总额。该API价格折算不等同于实际订阅账单。见逐槽公开摘要与[模型详情](../site/models/gemini-4-carbon-high/index.html)。
 
 The 2026-11-15 Carbon High selected-attempt API reference is **$73.52**, with complete native usage for all 42 selected deliveries. It counts candidate-native cumulative usage once per selected slot, with cache and thinking counted once. Other physical retries and auxiliary safety calls are retained separately and excluded from this total. The API-price reference is distinct from an actual subscription invoice.

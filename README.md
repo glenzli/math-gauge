@@ -8,6 +8,8 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh) · [完整结果](docs/results.md) · [公开题目](cases/README.md) · [运行指南](docs/harness-guide.md)
 
+本库公开题面、随题材料、评测方法和成绩。原始答卷、参考解、逐题评审与原生执行日志由私有证据仓库留存。 [公开与私有材料](docs/source-publication.md)
+
 ## 为什么做 Math Gauge
 
 > 我最先想到的比喻，是把核桃浸在某种能让它软化的液体里——为什么不干脆用水呢？
@@ -68,7 +70,7 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 ### 耗时与成绩
 
-横轴是 22 个固定样本的全部均时，纵轴是总榜 SMC，虚线标出 Pareto 前沿。 [计时口径](docs/answer-timings.md)
+横轴是 22 个固定样本的全部均时，纵轴是总榜 SMC，虚线标出 Pareto 前沿。 计时口径
 
 [![Math Gauge 1.4.1 耗时与 SMC 前沿](docs/screenshots/time-frontier-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest&cost-axis=time&cost-score=strict#cost-frontier)
 

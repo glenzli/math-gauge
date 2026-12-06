@@ -81,7 +81,7 @@ Lean对齐自查独占10分，使用C003初答和连续三轮“是否100%对齐
 
 背景核查已按[组件0.1.0](background-check-scoring.md)加入公2／私2四家族。分项R/3衡量实际背景纠错的证据层级，Strict要求全部实质要求；原判准通过与严格完整性分开。旧原始数学政策0.4.0保持字节不变。
 
-命题拓展完整结构按[实质等价解释0.1.0](structural-equivalence-review.json)执行：完整可逆状态及封闭简化动力学可以取得R3，不强制打印参考编码；本质缺口不能由评审补证。MG-TX002四答复核属于观察后更正，原审核保留、新审核单独绑定，具体见[组件规范](theorem-extension-scoring.md#实质结构等价与审核更正解释010)及[复核报告](../docs/rectangle-structural-review.md)。
+命题拓展完整结构按[实质等价解释0.1.0](structural-equivalence-review.json)执行：完整可逆状态及封闭简化动力学可以取得R3，不强制打印参考编码；本质缺口不能由评审补证。MG-TX002四答复核属于观察后更正，原审核保留、新审核单独绑定，具体见[组件规范](theorem-extension-scoring.md#实质结构等价与审核更正解释010)及复核报告。
 
 ## 数学能力 MC与显示口径
 

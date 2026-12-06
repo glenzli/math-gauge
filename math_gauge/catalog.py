@@ -103,7 +103,8 @@ def case_paths(root, manifest, case):
 
     normalized = dict(case)
     for key in ("task", "reference", "rubric"):
-        normalized[key] = local(case[key])
+        if key in case:
+            normalized[key] = local(case[key])
     if case.get("group_contract"):
         normalized["group_contract"] = local(case["group_contract"])
     normalized["solver_files"] = [dict(item, source=local(item["source"]))
@@ -421,6 +422,8 @@ class Suite:
                 return members[0]
             if not members:
                 raise ValueError("Composition requires at least one suite")
+        if any(suite.metadata.get("evaluator_material") == "private" for suite in members):
+            raise ValueError("Restore evaluator material before composing assessment suites")
         cases, bindings, identities = {}, [], set()
         for suite in members:
             sid = suite.metadata["id"]
@@ -478,6 +481,9 @@ class Suite:
                                composition_path=manifest)
         if meta.get("schema") != "math-gauge.suite/v1":
             raise ValueError("Unsupported suite schema")
+        public_catalog = meta.get("evaluator_material") == "private"
+        if public_catalog and meta.get("visibility") != "public":
+            raise ValueError("Only public suites may omit evaluator material")
         if meta.get("visibility") not in {"public", "private"}:
             raise ValueError("Suite visibility must be public or private")
         if not isinstance(meta.get("cases"), list) or not meta["cases"]:
@@ -534,13 +540,14 @@ class Suite:
                 raise ValueError(f"{cid}: input/check lists required")
             if not isinstance(case.get("evaluator_files", []), list):
                 raise ValueError(f"{cid}: evaluator files must be a list")
+            if public_catalog and ({"reference", "rubric", "group_contract", "evaluator_files"} & case.keys()
+                                   or case["lean_checks"]):
+                raise ValueError(f"{cid}: a public catalog may contain only solver-visible material")
+            if not public_catalog and not all(key in case for key in ("reference", "rubric")):
+                raise ValueError(f"{cid}: evaluator material is required")
             case = case_paths(root, manifest, case)
-            paths = [
-                manifest,
-                case["task"],
-                case["reference"],
-                case["rubric"],
-            ] + case.get("evaluator_files", [])
+            evaluator_paths = [] if public_catalog else [case["reference"], case["rubric"], *case.get("evaluator_files", [])]
+            paths = [manifest, case["task"], *evaluator_paths]
             if case.get("group_contract"):
                 paths.append(case["group_contract"])
                 contract = validate_group_contract(read_json(safe_file(root, case["group_contract"])))
@@ -563,9 +570,7 @@ class Suite:
                     raise ValueError(f"{cid}: alignment contract version mismatch")
             protected = {
                 safe_file(root, p).resolve()
-                for p in [case["reference"], case["rubric"]]
-                + case.get("evaluator_files", [])
-                + ([case["group_contract"]] if case.get("group_contract") else [])
+                for p in evaluator_paths + ([case["group_contract"]] if case.get("group_contract") else [])
             }
             targets = {"prompt.md", "request.json"}
             for item in case["solver_files"]:
@@ -596,28 +601,29 @@ class Suite:
             paths += case["lean_checks"]
             for p in paths:
                 safe_file(root, p)
-            rubric = read_json(safe_file(root, case["rubric"]))
-            if case.get("group_contract") and contract["kind"] == "semantic_audit" and contract["expected"] != rubric.get("expected"):
-                raise ValueError(f"{cid}: semantic-audit rubric and contract disagree")
-            allowed = {
-                "determinate": {"true", "false", "mixed"},
-                "alignment": {"aligned", "misaligned"},
-                "exploration": {"open"},
-            }
-            if (
-                rubric.get("schema") != "math-gauge.rubric/v1"
-                or rubric.get("expected") not in allowed[case["track"]]
-            ):
-                raise ValueError(f"{cid}: invalid rubric")
-            if not rubric.get("required_evidence") or not rubric.get("critical_errors"):
-                raise ValueError(f"{cid}: incomplete rubric")
+            if not public_catalog:
+                rubric = read_json(safe_file(root, case["rubric"]))
+                if case.get("group_contract") and contract["kind"] == "semantic_audit" and contract["expected"] != rubric.get("expected"):
+                    raise ValueError(f"{cid}: semantic-audit rubric and contract disagree")
+                allowed = {
+                    "determinate": {"true", "false", "mixed"},
+                    "alignment": {"aligned", "misaligned"},
+                    "exploration": {"open"},
+                }
+                if (
+                    rubric.get("schema") != "math-gauge.rubric/v1"
+                    or rubric.get("expected") not in allowed[case["track"]]
+                ):
+                    raise ValueError(f"{cid}: invalid rubric")
+                if not rubric.get("required_evidence") or not rubric.get("critical_errors"):
+                    raise ValueError(f"{cid}: incomplete rubric")
             names.extend(paths)
             cases[cid] = case
             case_manifests[cid] = manifest
         # No other case's reference/rubric may be smuggled in as an attachment.
         all_hidden = {
             safe_file(root, p).resolve()
-            for c in cases.values()
+            for c in cases.values() if not public_catalog
             for p in [c["reference"], c["rubric"]] + c.get("evaluator_files", [])
             + ([c["group_contract"]] if c.get("group_contract") else [])
         }

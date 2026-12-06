@@ -36,6 +36,6 @@
 
 Carbon High 的论证93.33与SMC32.83描述不同事实：大多数原题核心数学仍成立，而严格交付、自查、审计及研究门槛的失败按正式权重反映在SMC中。论证轴不再用正确内容占比掩盖某题的核心失败，也不因其最终SMC失败抹去其他题已成立的证明。
 
-[完整标准](../protocol/mathematical-profile.md) · [现行画像索引](../results/mathematical-profiles/v0.4.0/index.json) · [比较页面](../site/index.html#mathematical-profile)
+[完整标准](../protocol/mathematical-profile.md) · 现行画像索引 · [比较页面](../site/index.html#mathematical-profile)
 
 当前工作树只保留现行画像；历史在Git中可查。1.0.0不增加画像。当前结果为AI评审，人工数学审核仍待完成。私有逐题理由、原稿引文和全部来源链留在私库，公开仅有合并数值及不透明散列。

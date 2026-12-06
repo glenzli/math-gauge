@@ -73,6 +73,8 @@ def source_link(source, page, label, *, root=None):
     source = Path(os.path.abspath(source if source.is_absolute() else root / source))
     if not source.is_relative_to(root):
         raise ValueError("Public evidence link escapes its source repository")
+    if source.relative_to(root).parts[0] in {'results', 'verification'}:
+        return ''
     location = source_location(source)
     if Path(location['repository_root']).resolve() != root:
         raise ValueError("Public evidence link belongs to another repository")
@@ -433,6 +435,14 @@ def readable(value):
     return json.dumps(value, ensure_ascii=False)
 
 
+def public_task_panel(page, entry, markdown, root):
+    task_path = Path(entry['paths']['task'])
+    task = (root / task_path).read_text(encoding='utf-8')
+    return ('<details class="panel evidence-fold"><summary>题目与要求</summary><div class="prose">'
+            + markdown.add(task) + '</div><p class="panel-foot">'
+            + source_link(task_path, page, '原题文件 ↗', root=root) + '</p></details>')
+
+
 def render_case(page, data, model, entry, projection, evidence, markdown, root):
     cid = entry['case_id']
     details = compact_data(data, {'id':model['id'], 'label':model['label'],
@@ -442,11 +452,7 @@ def render_case(page, data, model, entry, projection, evidence, markdown, root):
                          for c in CONDITIONS} for mode in projection['views']}}
     body = panel('本题成绩', '<div class="case-score" id="case-score"></div><p class="panel-foot" id="case-score-note"></p>',
         'MC/RMC为单题比例，SMC为整题判定；总分贡献见模型页。')
-    task_path = Path(model['source_record']).parent/'inputs'/cid/'task.md'
-    if not retained_file(root/task_path):
-        task_path = Path(entry['paths']['task'])
-    task = retained_bytes(root/task_path).decode('utf-8')
-    body += '<details class="panel evidence-fold"><summary>题目与要求</summary><div class="prose">'+markdown.add(task)+'</div><p class="panel-foot">'+source_link(task_path,page,'原题文件 ↗',root=root)+'</p></details>'
+    body += public_task_panel(page, entry, markdown, root)
     source_folder=root/Path(model['source_record']).parent
     source_record=json.loads((root/model['source_record']).read_bytes())
     submissions=(json.loads(evidence_bytes(source_folder,source_record['submission_evidence']))
@@ -545,7 +551,7 @@ def render_case(page, data, model, entry, projection, evidence, markdown, root):
         links += '<li>'+source_link(model['source_record'],page,'来源记录 ↗',root=root)+'</li>'
         current += '<details class="panel evidence-fold"><summary>来源、原评审与运行附件</summary><div class="prose"><p>采用记录：<code>'+html.escape(item['selected_record'])+'</code></p><ul class="source-list">'+links+'</ul></div></details></div>'
         body += current
-    return shell(page,cid+' · '+entry['title'],model['label']+' · '+CATEGORY_TITLES.get(entry['category'],entry['category'])+' · 公开题证据',body,details,'case-results.js',back=('models/'+model['id']+'/index.html',model['label']))
+    return shell(page,cid+' · '+entry['title'],model['label']+' · '+CATEGORY_TITLES.get(entry['category'],entry['category'])+' · 公开题成绩',body,details,'case-results.js',back=('models/'+model['id']+'/index.html',model['label']))
 
 
 def selfcheck_answer_markdown(folder, row, response, index, page, downloads):
@@ -678,11 +684,11 @@ def render_model(page, data, model, cases, record, folder, markdown, *, download
     if alignment_path:
         rounds += '<p class="panel-foot">'+source_link(Path(model['source_record']).parent/alignment_path,page,'完整三轮审核与诊断依据 ↗',root=root)+'</p>'
     body += panel('整章对齐 · 固定三轮', '<div class="table-wrap"><table id="model-trajectory" class="compact"></table></div><details class="evidence-fold nested"><summary>展开三轮原答与审核</summary>'+rounds+'</details>', '92项义务，按最后规定轮次计分。')+'</div>'
-    body += panel('公开题 · 逐题成绩与证据', '<div class="table-wrap"><table id="case-list" class="compact case-list"></table></div>',
+    body += panel('公开题 · 逐题成绩', '<div class="table-wrap"><table id="case-list" class="compact case-list"></table></div>',
         f"公开{data['policy']['scope']['public_tasks']}题；私有{data['policy']['scope']['private_tasks']}题计入合并成绩。")
     body += '<details class="panel evidence-fold"><summary>形式化初答 · 逐题核实数</summary><div class="table-wrap"><table id="model-formalization" class="compact"></table></div><p class="panel-foot">按初答封卷工程核对编译及语义对应。</p></details>'
     body += panel('可靠性审核', '<div id="model-penalties" class="metric-grid"></div><details class="nested evidence-fold"><summary>公开题的错误承诺与扣罚理由</summary><div id="model-findings" class="prose"></div></details>',
-        '同根因扣罚去重；具体依据见逐题说明。')
+        '同根因扣罚去重。')
     source = source_link(model['source_record'],page,'正式档案 ↗',root=root)
     harness_names, harness_notes = scoped_harness_notes([model])
     harness_note = render_harness_notes(harness_notes)

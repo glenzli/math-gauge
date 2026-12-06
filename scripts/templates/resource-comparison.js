@@ -3,20 +3,23 @@
  'use strict';
  const scopes=['total','open','directed'], legs=['uncached_input_tokens','cached_input_tokens','cache_write_input_tokens','output_tokens'];
  const costs=(row,scope)=>scope==='total'?row:row.cost_breakdown?.[scope];
+ const subtotalOnly=charge=>charge?.display_known_subtotal===true&&charge.total_usd==null;
+ const costAmount=charge=>subtotalOnly(charge)?charge.known_usd:charge?.total_usd;
  const tokenPrefix=usage=>usage.complete||usage.display_recorded_total?'':'≥ ';
  function comparisonPoint(row,usage,scope){
   const tokens=usage?.[scope],charge=costs(row,scope);
-  if(!(tokens?.total_tokens>0&&charge?.total_usd>0))return null;
-  const dollars=charge.total_usd,millionTokens=tokens.total_tokens/1e6;
-  return {dollars,millionTokens,complete:tokens.complete===true,estimated:charge.status==='estimated',
-   unit:tokens.complete?dollars/millionTokens:null};
+  const dollars=costAmount(charge);
+  if(!(tokens?.total_tokens>0&&dollars>0))return null;
+  const millionTokens=tokens.total_tokens/1e6,partialCost=subtotalOnly(charge);
+  return {dollars,millionTokens,complete:tokens.complete===true&&!partialCost,estimated:charge.status==='estimated',
+   unit:tokens.complete&&!partialCost?dollars/millionTokens:null,...(partialCost?{partialCost}: {})};
  }
  function distribution(row,usage,metric){
   const openUsage=usage?.open,directedUsage=usage?.directed;
   if(!openUsage||!directedUsage)return null;
   const charge=[costs(row,'open'),costs(row,'directed')];
   const key=metric==='output'?'output_tokens':'total_tokens';
-  const values=metric==='cost'?charge.map(c=>c?.total_usd):[openUsage[key],directedUsage[key]];
+  const values=metric==='cost'?charge.map(costAmount):[openUsage[key],directedUsage[key]];
   if(values.some(v=>!Number.isFinite(v)||v<0)||values[0]+values[1]===0)return null;
   return {open:values[0],directed:values[1],share:values[0]/(values[0]+values[1]),
    partial:metric==='cost'?charge.some(c=>c.status!=='observed'):!openUsage.complete||!directedUsage.complete};
@@ -201,7 +204,7 @@
  }
  function pointLabel(row,point){
   return row.label+' · '+tokenPrefix(usage[row.model_id][scope])+format(point.millionTokens,2)+' M tokens · '+
-   price(point.dollars,point.estimated)+(point.unit==null?'':' · '+money(point.unit)+' / M tokens');
+   (point.partialCost?'≥ ':'')+price(point.dollars,point.estimated)+(point.unit==null?'':' · '+money(point.unit)+' / M tokens');
  }
  function annotation(){
   if(!label)return;
@@ -290,7 +293,7 @@
   const numbers=make('dl',null,'resource-summary');
   for(const [key,value] of [
    ['tokens',tokenPrefix(tokens)+number(tokens.total_tokens)],
-   ['cost',charge?.total_usd==null?'—':price(charge.total_usd,charge.status==='estimated')],
+   ['cost',costAmount(charge)==null?'—':(subtotalOnly(charge)?'≥ ':'')+price(costAmount(charge),charge.status==='estimated')],
    ['avgPrice',point?.unit==null?'—':price(point.unit,point.estimated)]
   ]){
    const cell=make('div');cell.append(make('dt',t(key)),make('dd',value));numbers.append(cell);

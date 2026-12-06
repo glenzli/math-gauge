@@ -6,4 +6,4 @@
 
 原题、原答是候选白名单附件，评审参考与判断留在评审侧。原答、AI判断和人工批准分别记录；当前人审待定。当前AR题的待审原答属于题目必需材料，按原字节保留。
 
-详见[题组](../cases/answer-review/README.md)、[机器合同](../cases/answer-review-suite.json)和[评分规范](../protocol/answer-review-scoring.md)。
+详见题组、[机器合同](../cases/answer-review-suite.json)和[评分规范](../protocol/answer-review-scoring.md)。
