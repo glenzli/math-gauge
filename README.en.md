@@ -52,7 +52,7 @@ A non-Lean base task gets one neutral revision when any of its three scores is c
 
 ## Current results
 
-Edition 1.4.1 covers **20 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
+Edition 1.4.1 covers **23 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
 
 ### Overall leaderboard
 
@@ -71,6 +71,12 @@ The eleven-axis overview compares the highest-SMC configuration from each of fiv
 The chart plots mean time across 22 fixed samples against overall SMC. The dashed line marks the Pareto frontier. [Timing method](docs/answer-timings.md)
 
 [![Math Gauge 1.4.1 time–SMC frontier](docs/screenshots/time-frontier-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest&cost-axis=time&cost-score=strict#cost-frontier)
+
+### Thunderous thinking
+
+The index combines time, total tokens and mathematical output. Verified cap events add weight to the recorded tokens of the affected attempt. The screenshot shows 14 recent configurations at their highest tested effort.
+
+[![Math Gauge 1.4.1 thinking index and output caps](docs/screenshots/reasoning-comparison-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-view=recent&model-effort=highest#reasoning-comparison)
 
 The website has all configurations, category scores, mathematical styles, route comparisons, token use and reference costs. [Open the interactive leaderboard](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en)
 

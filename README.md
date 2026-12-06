@@ -54,7 +54,7 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 ## 当前结果
 
-1.4.1 收录 **20 个已结算配置**，结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
+1.4.1 收录 **23 个已结算配置**，结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
 
 ### 总榜
 
@@ -73,6 +73,12 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 横轴是 22 个固定样本的全部均时，纵轴是总榜 SMC，虚线标出 Pareto 前沿。 计时口径
 
 [![Math Gauge 1.4.1 耗时与 SMC 前沿](docs/screenshots/time-frontier-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest&cost-axis=time&cost-score=strict#cost-frontier)
+
+### 雷霆大思考
+
+雷霆值结合耗时、总 token 和数学产出。已核实的输出触顶按受影响作答的已记录用量加权。截图显示近期模型的最高已测档位，共 14 个配置。
+
+[![Math Gauge 1.4.1 雷霆值与输出触顶](docs/screenshots/reasoning-comparison-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-view=recent&model-effort=highest#reasoning-comparison)
 
 全部配置、分类成绩、数学风格、路线对照和用量与参考成本可在网站切换查看。 [打开交互榜单](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh)
 
