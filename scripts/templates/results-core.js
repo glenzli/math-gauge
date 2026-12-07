@@ -9,6 +9,29 @@ window.MG = (() => {
  const modes=Object.fromEntries(d.display_score_modes.map(m=>[m.id,m]));
  const el=id=>document.getElementById(id), f=v=>v==null?'—':Number(v).toFixed(2);
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
+ const deliveryLegendId='delivery-stripe-label';
+ const deliveryGaps=new Map();
+ if(d.benchmark_version==='1.4.1'){
+  for(const {id,answer_delivery:delivery} of d.models??[]){
+   const {confirmed_nonnormal:nonnormal,collected_final:collected}=delivery??{};
+   if(Number.isInteger(nonnormal)&&Number.isInteger(collected)&&nonnormal>collected)
+    deliveryGaps.set(id,nonnormal-collected);
+  }
+ }
+ function markDelivery(element,id){
+  const missing=deliveryGaps.get(id);
+  if(!missing)return;
+  element.dataset.deliveryGap=String(missing);
+  const refs=(element.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean);
+  if(!refs.includes(deliveryLegendId))element.setAttribute('aria-describedby',[...refs,deliveryLegendId].join(' '));
+ }
+ function appendDeliveryBadge(element,id){
+  if(!deliveryGaps.has(id))return;
+  const badge=node('span',null,'delivery-stripe-mark');
+  badge.setAttribute('role','img');
+  badge.setAttribute('aria-labelledby',deliveryLegendId);
+  element.append(badge);
+ }
  const edition=(window.MGEdition?.selected||d.benchmark_version||'').split('.').map(Number);
  const filterEnabled=!!el('leaderboard')&&(edition[0]>1||edition[0]===1&&edition[1]>=4);
  const filterKeys=['model-view','model-ids','model-effort'];
@@ -175,5 +198,5 @@ window.MG = (() => {
   update();
  }
  return {d,state,modes,presentationDefaultScore,presentationScoreOrder,scorePreference,el,f,node,result,headline,compareScores,compareModelOrder,rankedScores,knownValue,short,conditionLabel,table,points,href,refreshModelLinks,download,taskValue,start,
-  filterEnabled,filterModels,effortChoices,modelSelection,modelVisible};
+  filterEnabled,filterModels,effortChoices,modelSelection,modelVisible,deliveryLegendId,markDelivery,appendDeliveryBadge};
 })();

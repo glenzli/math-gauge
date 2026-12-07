@@ -3,10 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
+const routeStyle = require('../scripts/templates/mathematical-style.js');
 
 const source = fs.readFileSync(path.join(__dirname, '../scripts/templates/model-detail-summary.js'), 'utf8');
 
-function render(unsubmitted = []) {
+function render(unsubmitted = [], routes) {
   class Element {
     constructor(tag, text, cls) {
       this.tag = tag;
@@ -25,17 +26,19 @@ function render(unsubmitted = []) {
   const node = (...args) => new Element(...args);
   const main = node('main');
   const peer = {id:'peer', label:'Peer', similarity:20, tone:{}};
+  const peers = routes ?? [peer];
   const group = {normal:1, nonnormal:0, planned:1, tasks:1, reviewed:1};
   const scores = Object.fromEntries(['strict','partial','capability'].map(mode=>[mode,{value:10,settled:true}]));
   const d = {benchmark_version:'1.4.1', model_detail:{
-    label:'Example', scores, categories:[], routes:[peer], supporting_routes:[peer], timing:[],
+    label:'Example', scores, categories:[], routes:peers, supporting_routes:peers, timing:[],
     delivery_groups:{public:group,private:group}, deliveries:{normal:2,planned:2},
     attempts:{}, notes:[], harness_setup:{policies:{}}, unsubmitted_reasons:unsubmitted,
   }};
   vm.runInNewContext(source, {
     MG:{d,state:{lang:'zh'},node,f:String,start:show=>show(),
       href:target=>new URL(target,'https://example.test/models/example/index.html').href,table(){}},
-    document:{querySelector:()=>main}, window:{addEventListener(){}}, URL,
+    document:{querySelector:()=>main,createDocumentFragment:()=>node('fragment')},
+    window:{addEventListener(){},MGMathematicalStyle:routeStyle}, URL,
   });
   return id=>main.children.find(child=>child.id===id);
 }
@@ -46,6 +49,17 @@ test('both route headings use the inset shared by the other detail content', ()=
   assert.equal(headings.length,2);
   assert.ok(headings.every(heading=>heading.classes.has('detail-inset')));
   assert.ok(panel.children[1].classes.has('detail-route-intro'));
+});
+
+test('detail route groups omit insufficient pairs and mark a limited rating', ()=>{
+  const peer = (id,tasks,goals) => ({id, label:id, similarity:20, tone:{}, fixed_sample:true,
+    coverage:{tasks,goals,total_tasks:12,total_goals:24}});
+  const panel = render([], [peer('unrated',9,11),peer('limited',6,12)])('detail-routes');
+  const group = panel.children.find(child=>child.tag==='fragment');
+  const labels = group.children[0].children[0].children[1].children;
+  assert.deepEqual(labels.map(child=>child.text), ['limited']);
+  assert.equal(labels[0].dataset.routeCoverage,'limited');
+  assert.ok(group.children[1].classes.has('detail-route-scope'));
 });
 
 test('only confirmed missing submissions receive a reason list', ()=>{

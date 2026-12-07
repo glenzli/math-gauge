@@ -10,6 +10,9 @@
  const variant=(id,include)=>report.models[id]?.[include?'with_retries':'adopted'];
  const english=()=>new URLSearchParams(location.search).get('lang')==='en';
  const label=(zh,en)=>english()?en:zh;
+ const receiptNote=report.edition==='1.4.1'?{id:'cost-minor-receipt-gaps',marker:'*',
+  labels:{'claude-hy4-high':'Hy4','claude-sonnet-5.5-max':'Sonnet','glm-5.4-max':'GLM','minimax-m4-max':'MiniMax'}}:null;
+ const recorded=id=>receiptNote&&Object.hasOwn(receiptNote.labels,id);
 
  function timePatch(row,key,view){
   const before=key==='total'?row.seconds:row.time_breakdown?.[key]?.seconds;
@@ -19,15 +22,20 @@
  function cost(row,include=enabled()){
   const view=variant(row.model_id,include);
   if(!view)return row;
-  return {...row,...view.total.cost,...timePatch(row,'total',view),
-   cost_breakdown:{directed:{...row.cost_breakdown.directed,...view.directed.cost},
-    open:{...row.cost_breakdown.open,...view.open.cost}},
+  const display=recorded(row.model_id)?{display_recorded_total:true}:null;
+  return {...row,...view.total.cost,...display,...timePatch(row,'total',view),
+   cost_breakdown:{directed:{...row.cost_breakdown.directed,...view.directed.cost,...display},
+    open:{...row.cost_breakdown.open,...view.open.cost,...display}},
    time_breakdown:{directed:timePatch(row,'directed',view),open:timePatch(row,'open',view)}};
  }
  function usage(id,base,include=enabled()){
   const view=variant(id,include);
   if(!view||!base)return base;
-  return Object.fromEntries(scopes.map(scope=>[scope,view[scope].usage]));
+  return Object.fromEntries(scopes.map(scope=>{
+   const observation=view[scope].usage;
+   return [scope,recorded(id)&&observation?.complete===false?
+    {...observation,display_recorded_total:true}:observation];
+  }));
  }
  function timing(model,include=enabled()){
   const view=variant(model.id,include);
@@ -110,5 +118,5 @@
  .retry-resource-tail{position:absolute;inset-block:0;box-sizing:border-box;border:1px dashed var(--timing-brand,var(--model-color,var(--ink,#42536e)));border-left:0;pointer-events:none}
  `;
  document.head.append(style);
- window.MGRetryResources={enabled,event,cost,usage,timing,components,mount,extend,describe};
+ window.MGRetryResources={enabled,event,cost,usage,timing,components,mount,extend,describe,receiptNote};
 })();

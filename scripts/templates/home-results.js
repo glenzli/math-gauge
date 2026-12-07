@@ -1,11 +1,21 @@
 (() => {
  const {d,state,modes,el,f,node,result,headline,compareModelOrder,rankedScores,short,table,href,download,start}=MG;
  const submissionBoard=d.first_submission;
+ if(d.benchmark_version==='1.4.1'){
+  const key=node('span',null,'delivery-stripe-key'),swatch=node('i',null,'delivery-stripe-mark'),label=node('span');
+  swatch.setAttribute('aria-hidden','true');
+  label.id=MG.deliveryLegendId;
+  key.append(swatch,label);
+  el('leaderboard-desc').after(key);
+  const localize=()=>label.textContent=state.lang==='en'?'Striped · missing submissions':'斜纹 · 有未交卷';
+  window.addEventListener('mg:updated',localize);
+  localize();
+ }
  const harnessName=m=>m.harness_display_name||m.harness.name;
  const categoryHarness=(d.ui_base_edition||d.benchmark_version)!=='1.3.0';
  const categories=[...d.policy.groups,...(d.display_only_categories||[])];
  const research=window.MGResearchPreview?.categoryComponents?.(d);
- const openProofTasks=d.benchmark_version==='1.4.0'?(d.local_edition_preview?.counts?.open_problems?.tasks??0):0;
+ const openProofTasks=/^1\.4\.[01]$/.test(d.benchmark_version)?(d.local_edition_preview?.counts?.open_problems?.tasks??0):0;
  const openProofProgress=new Map(Object.entries(d.local_edition_preview?.open_progress??{}));
  if(openProofTasks){
   for(const model of d.local_edition_preview.models){
@@ -18,11 +28,15 @@
  const visibleModels=(scope='overall')=>(scope==='initiative'?[...d.models,...(d.pending_models||[])]:
   scope==='open_problems'?[...d.models,...(d.local_open_models||[])]:d.models)
   .filter(m=>m.presentation_eligibility?.ranked!==false&&MG.modelVisible(m.id));
- const scoreChartModels=models=>d.benchmark_version==='1.4.0'?
+ const scoreChartModels=models=>/^1\.4\.[01]$/.test(d.benchmark_version)?
   models.filter(model=>model.fully_evaluated===true):models;
  const deliveryLabel=m=>{
   const s=result(m).submission_summary||m.answer_delivery;
-  if(d.benchmark_version==='1.4.0'&&['sol-selected-delivery-observations/0.1.0',
+  if(d.benchmark_version==='1.4.1'&&s){
+   const active=s.active_final??(s.confirmed_normal!=null?'≥'+s.confirmed_normal:'—');
+   return active+'／'+(s.collected_final??'—')+'／'+s.planned;
+  }
+  if(/^1\.4\.[01]$/.test(d.benchmark_version)&&['sol-selected-delivery-observations/0.1.0',
    'local-opus-external-proofs/0.3.0','native-claude-code-partial-proofs/1.4.0'].includes(s?.source_version)){
    if(s.active_final!=null)return s.active_final+'／'+(s.forced_content??'—')+'／'+s.planned;
    if(s.confirmed_normal!=null&&s.unknown>0)return '≥'+s.confirmed_normal+'／'+s.planned;
@@ -226,10 +240,17 @@
  function orderChart(id,models,leaders=[]){
   const chart=el(id);if(!chart)return;
   const rows=new Map([...chart.children].map(row=>[row.dataset.model,row])),ids=new Set(models.map(model=>model.id));
+  const bars=d.chart_scenes?.[id]?.bars;
   const leadingIds=new Set(leaders);
-  rows.forEach((row,id)=>{
-   const hidden=!ids.has(id);if(row.hidden!==hidden)row.hidden=hidden;
-   row.classList.toggle('rank-leader',leadingIds.has(id));
+  rows.forEach((row,modelId)=>{
+   const hidden=!ids.has(modelId);if(row.hidden!==hidden)row.hidden=hidden;
+   row.classList.toggle('rank-leader',leadingIds.has(modelId));
+   MG.markDelivery(row,modelId);
+   const values=bars?.[modelId];
+   if(row.hasAttribute('data-delivery-gap')&&values&&!Object.values(values).some(bar=>bar.width>0)){
+    const label=row.querySelector('.chart-model');
+    if(label&&!label.querySelector('.delivery-stripe-mark'))MG.appendDeliveryBadge(label,modelId);
+   }
   });
   let previous=null;
   models.forEach(model=>{const row=rows.get(model.id),next=previous?previous.nextElementSibling:chart.firstElementChild;
@@ -282,7 +303,7 @@
    const row=b.insertRow();row.style.setProperty('--model-ink',m.theme.ink);row.insertCell().append(node('span',place==null?'—':String(place),'rank'+(place===1?' first':'')));
    row.classList.toggle('rank-leader',place!=null&&place===leadingPlace);
    const wrap=node('div',null,'model'),{link:name,copy:text}=modelIdentity(m);
-   wrap.append(name);row.insertCell().append(wrap);
+   wrap.append(name);MG.appendDeliveryBadge(wrap,m.id);row.insertCell().append(wrap);
    if(d.active_score){
     const report=result(m),coverage=report.replacement_coverage,open=report.metrics.open_problems.coverage;
     const pending=[],en=state.lang==='en';
@@ -297,9 +318,11 @@
    if(!submissionBoard){
     text.append(node('span','交卷 '+deliveryLabel(m),'mobile-delivery'));
     const delivery=row.insertCell();delivery.className='numeric delivery-cell';delivery.textContent=deliveryLabel(m);
-    delivery.title='主动交卷／强收有内容／总初答题数';
+    delivery.title=d.benchmark_version==='1.4.1'
+    ?(state.lang==='en'?'Normal / collected / total deliveries':'主动交卷／催收交卷／总卷数')
+    :'主动交卷／强收有内容／总初答题数';
     const deliveryNote=m.answer_delivery?.status_note?.[state.lang==='en'?'en':'zh'];
-    if(deliveryNote&&(d.benchmark_version!=='1.4.0'||m.fully_evaluated!==true)){
+    if(deliveryNote&&(!/^1\.4\.[01]$/.test(d.benchmark_version)||m.fully_evaluated!==true)){
      text.append(node('div',deliveryNote,'scope-fixed'));
      delivery.title+=' · '+deliveryNote;
     }
@@ -350,6 +373,7 @@
   for(const rate of rates){
    const model=models.get(rate.model_id),item=node('li',null,'first-submission-columns first-submission-row');
    if(rate===rates[0])item.classList.add('rank-leader');
+   MG.markDelivery(item,model.id);
    item.style.setProperty('--model-color',model.theme.color);
    const {link}=modelIdentity(model);
    link.classList.add('first-submission-model');
@@ -427,7 +451,8 @@
    orderChart('category-chart-groups-'+g.id,chartModels,chartLeaders.map(model=>model.id));
    const leadingRank=items.find(item=>item.rank!=null)?.rank;
    items.forEach(item=>{
-    const m=byId[item.model_id],r=t.tBodies[0].insertRow();r.insertCell().textContent=item.rank??'—';r.insertCell().append(modelLink(m,score));
+    const m=byId[item.model_id],r=t.tBodies[0].insertRow();r.insertCell().textContent=item.rank??'—';
+    const modelCell=r.insertCell();modelCell.append(modelLink(m,score));MG.appendDeliveryBadge(modelCell,m.id);
     r.classList.toggle('rank-leader',item.rank!=null&&item.rank===leadingRank);
     if(categoryHarness){const harness=r.insertCell();harness.className='category-harness';harness.textContent=harnessName(m);}
     for(const axis of parts)for(const mode of d.display_score_modes){

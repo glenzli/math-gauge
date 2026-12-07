@@ -356,6 +356,56 @@ def score_retested_local_proofs(report, assessment, policy, replacements, *,
     return result
 
 
+def score_reweighted_supporting_research(report, *, source_weights, target_weights, group_weights):
+    """Reaggregate 1.4.1 points from the same selected, normalized subcategory credit."""
+    fields = ('lower', 'upper', 'exact', 'confirmed')
+    children = ('background-check', 'manuscript-completion', 'theorem-extension')
+    old = {key: Fraction(str(source_weights[key])) for key in children}
+    new = {key: Fraction(str(target_weights[key])) for key in children}
+    group_weight = Fraction(group_weights['research'])
+    if (set(target_weights) != set(children) or sum(group_weights.values()) != 100
+            or not all(weight > 0 for weight in (*old.values(), *new.values()))
+            or not math.isclose(sum(old.values()), group_weight, rel_tol=0, abs_tol=1e-10)
+            or sum(new.values()) != group_weight):
+        raise ValueError('Supporting-research weights must preserve the fixed category and overall capacity')
+    if old == new:
+        return deepcopy(report)
+
+    result = deepcopy(report)
+    contributions, metrics = result['contributions'], result['metrics']
+
+    def total(rows, field):
+        values = [row[field] for row in rows]
+        return None if any(value is None for value in values) else sum(
+            (Fraction(str(value)) for value in values), Fraction())
+
+    for child in children:
+        contribution = contributions[child]
+        for field in fields:
+            value = contribution[field]
+            if value is not None:
+                contribution[field] = float(Fraction(str(value)) * new[child] / old[child])
+
+    research = {field: total([contributions[key] for key in children], field) for field in fields}
+    contributions['research'].update({key: None if value is None else float(value)
+                                      for key, value in research.items()})
+
+    def update_metric(metric, point_values, weight):
+        percentages = {key: None if value is None else value / weight for key, value in point_values.items()}
+        metric.update(exact=_percent(percentages['exact']),
+                      lower=_bound(percentages['lower'], lower=True),
+                      upper=_bound(percentages['upper'], lower=False),
+                      confirmed=None if percentages['confirmed'] is None else float(percentages['confirmed'] * 100))
+
+    update_metric(metrics['research'], research, group_weight)
+    categories = [contributions[key] for key in group_weights]
+    overall = {field: total(categories, field) for field in fields}
+    overall = {field: None if value is None else max(Fraction(), value) for field, value in overall.items()}
+    for key in ('earned', 'overall'):
+        update_metric(metrics[key], overall, 100)
+    return result
+
+
 PENDING_REASONS = {"review_pending", "problem_defect_pending", "problem_defect",
                    "infrastructure_error", "execution_failure", "material_unresolved"}
 INCOMPLETE_REASONS = {"candidate_incomplete", "mathematical_incomplete",

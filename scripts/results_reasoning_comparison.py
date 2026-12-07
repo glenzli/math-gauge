@@ -1,13 +1,17 @@
 """Estimate the thinking index on tasks with verifiable solutions."""
 
+from copy import deepcopy
 from math import fsum, isfinite
 from statistics import median
 
 
-SCHEMA = "math-gauge.reasoning-comparison/v4"
+LEGACY_SCHEMA = "math-gauge.reasoning-comparison/v4"
+SCHEMA = "math-gauge.reasoning-comparison/v5"
 EDITION = "1.4.1"
 OUTPUT_WEIGHTS = {"rmc": 75, "smc": 25}
-EFFORT_WEIGHTS = {"time": 2, "tokens": 1}
+LEGACY_EFFORT_WEIGHTS = {"time": 2, "tokens": 1}
+EFFORT_WEIGHTS = {"time": 4, "tokens": 1}
+FORMULA = "weighted-relative-time-and-total-tokens-times-unearned-rmc-smc-times-one-plus-unsubmitted-share"
 OUTPUT_CAP_WEIGHT = 0.15
 OUTPUT_CAP_REPEAT_WEIGHT = 0.15
 OUTPUT_CAP_STOP_WEIGHT = 0.30
@@ -35,6 +39,19 @@ def _directed_score(metrics, weights, *, minimum):
     return min(100, max(minimum, score / sum(weights)))
 
 
+def _delivery_adjustment(model):
+    delivery = model.get("answer_delivery") or {}
+    planned = delivery.get("planned")
+    nonnormal = delivery.get("confirmed_nonnormal")
+    collected = delivery.get("collected_final")
+    if any(type(value) is not int for value in (planned, nonnormal, collected)):
+        return None
+    if planned <= 0 or not 0 <= collected <= nonnormal <= planned:
+        raise ValueError("Confirmed submission counts must fit the planned deliveries")
+    unsubmitted = nonnormal - collected
+    return dict(planned=planned, unsubmitted=unsubmitted, multiplier=1 + unsubmitted / planned)
+
+
 def _directed_rows(models, weights, clocks, usage, timed_items):
     rows = {}
     for mid, model in models.items():
@@ -52,7 +69,8 @@ def _directed_rows(models, weights, clocks, usage, timed_items):
         smc = _directed_score(scores["smc"], weights, minimum=0)
         if rmc is None or smc is None:
             continue
-        rows[mid] = dict(mean_seconds=seconds, total_tokens=total, rmc=rmc, smc=smc, usage_complete=complete)
+        rows[mid] = dict(mean_seconds=seconds, total_tokens=total, rmc=rmc, smc=smc, usage_complete=complete,
+                         delivery=_delivery_adjustment(model))
     return rows
 
 
@@ -79,35 +97,71 @@ def _include_solved_open(rows, proof, *, timed_items, directed_weight, open_weig
     return proof["case_id"]
 
 
-def _calculate_index(rows):
+def _calculate_index(rows, effort_weights):
     reference = [row for row in rows.values() if row["usage_complete"] and row.get("timing_complete", True)]
     if not reference:
         return None
 
     time_reference = median(row["mean_seconds"] for row in reference)
     token_reference = median(row["total_tokens"] for row in reference)
-    weight_sum = sum(EFFORT_WEIGHTS.values())
-    time_power = EFFORT_WEIGHTS["time"] / weight_sum
-    token_power = EFFORT_WEIGHTS["tokens"] / weight_sum
+    weight_sum = sum(effort_weights.values())
+    time_power = effort_weights["time"] / weight_sum
+    token_power = effort_weights["tokens"] / weight_sum
     for row in rows.values():
         earned = fsum(OUTPUT_WEIGHTS[mode] * row[mode] for mode in OUTPUT_WEIGHTS) / 100
         row["output_credit"] = min(100, max(0, earned))
         relative_time = row["mean_seconds"] / time_reference
         relative_tokens = row["total_tokens"] / token_reference
         effort = relative_time ** time_power * relative_tokens ** token_power
-        _set_index(row, effort * (100 - row["output_credit"]))
+        delivery = row.get("delivery")
+        multiplier = delivery["multiplier"] if delivery is not None else 1
+        _set_index(row, effort * (100 - row["output_credit"]) * multiplier, token_power)
     return dict(mean_seconds=time_reference, total_tokens=token_reference)
 
 
-def _set_index(row, base_index):
+def _set_index(row, base_index, token_power):
     cap = row.get("output_cap_counts")
     row["index"] = base_index
     if cap is not None:
         row["base_index"] = base_index
         extra = cap.get("extra_tokens", 0)
         if extra:
-            token_power = EFFORT_WEIGHTS["tokens"] / sum(EFFORT_WEIGHTS.values())
             row["index"] *= (1 + extra / row["total_tokens"]) ** token_power
+
+
+def reweight_reasoning_comparison(comparison, models):
+    """Apply the current diagnostic to recorded effort, scores and final delivery counts."""
+    if comparison["edition"] != EDITION or comparison["schema"] not in (LEGACY_SCHEMA, SCHEMA):
+        raise ValueError("The thinking-index report must belong to the current edition")
+    result = deepcopy(comparison)
+    result.update(schema=SCHEMA, formula=FORMULA, effort_weights=EFFORT_WEIGHTS.copy())
+    by_id = {model["id"]: model for model in models}
+    for mid, row in result["models"].items():
+        row["delivery"] = _delivery_adjustment(by_id[mid])
+    if _calculate_index(result["models"], EFFORT_WEIGHTS) != result["reference"]:
+        raise ValueError("Reweighting effort must preserve the thinking-index resource reference")
+    return result
+
+
+def update_reasoning_output_scores(comparison, before, after, category_weights):
+    """Rebind the directed score share while retaining the matched open proof and effort evidence."""
+    result = deepcopy(comparison)
+    old = {row['id']: score_summaries(row) for row in before}
+    new = {row['id']: score_summaries(row) for row in after}
+    weights = [category_weights[category] for category in DIRECTED_CATEGORIES]
+    directed = sum(weights)
+    share = directed / (directed + comparison['sample']['open_proof_weight'])
+    for model_id, row in result['models'].items():
+        for mode, minimum in (('rmc', -100), ('smc', 0)):
+            previous = _directed_score(old[model_id][mode], weights, minimum=minimum)
+            current = _directed_score(new[model_id][mode], weights, minimum=minimum)
+            if previous is None or current is None:
+                raise ValueError('The retained thinking-index sample requires settled directed scores')
+            row[mode] += (current - previous) * share
+    effort_weights = result.get('effort_weights', LEGACY_EFFORT_WEIGHTS)
+    if _calculate_index(result['models'], effort_weights) != result['reference']:
+        raise ValueError('Reweighting scores must preserve the thinking-index resource reference')
+    return result
 
 
 def _cap_receipts(events, models, solved_case, *, include_earlier_open):
@@ -184,6 +238,8 @@ def project_output_cap_adjustment(comparison, outcomes, *, repeated_outcomes=Non
             item["tokens"] * (OUTPUT_CAP_WEIGHT + OUTPUT_CAP_REPEAT_WEIGHT * item["repeated"]
                               + OUTPUT_CAP_STOP_WEIGHT * item["stopped"])
             for item in attempts), 2)
+    weights = comparison.get("effort_weights", LEGACY_EFFORT_WEIGHTS)
+    token_power = weights["tokens"] / sum(weights.values())
     models = {}
     for model_id, model in comparison["models"].items():
         row = dict(model)
@@ -191,7 +247,7 @@ def project_output_cap_adjustment(comparison, outcomes, *, repeated_outcomes=Non
         row.pop("output_cap_counts", None)
         if model_id in counts:
             row["output_cap_counts"] = {**counts[model_id], "sample_size": planned}
-        _set_index(row, base_index)
+        _set_index(row, base_index, token_power)
         models[model_id] = row
     return {**comparison, "models": models, "output_cap_weight": OUTPUT_CAP_WEIGHT,
             "output_cap_repeat_weight": OUTPUT_CAP_REPEAT_WEIGHT,
@@ -235,13 +291,13 @@ def project_reasoning_comparison(*, home, confirmed_caps, solved_open_proof=None
             row["timing_complete"] = adjustment["timing_complete"]
         if row["mean_seconds"] <= 0 or row["total_tokens"] <= 0:
             raise ValueError("Collection adjustments must leave positive time and usage totals")
-    reference = _calculate_index(rows)
+    reference = _calculate_index(rows, EFFORT_WEIGHTS)
     comparison = {
         "schema": SCHEMA,
         "edition": EDITION,
-        "formula": "weighted-relative-time-and-total-tokens-times-unearned-rmc-smc",
+        "formula": FORMULA,
         "output_weights": OUTPUT_WEIGHTS,
-        "effort_weights": EFFORT_WEIGHTS,
+        "effort_weights": EFFORT_WEIGHTS.copy(),
         "sample": {"directed_timing_items": timed_items, "solved_open_proofs": int(solved_case is not None),
                    "open_proof_weight": open_weight if solved_case else 0},
         "reference": reference,

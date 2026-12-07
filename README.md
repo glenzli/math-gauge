@@ -48,17 +48,17 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 | **RMC · Reliable Mathematical Capability** | 在有效成果上扣除错误断言、误判等造成的损失，衡量可靠的数学成果。 |
 | **MC · Mathematical Capability** | 只计经过核实的有效数学贡献，包括未完成任务中的有效进展。 |
 
-三种分数使用同一批按规则选定的答卷，均以 **100 分为满分**，未测项保留未知范围。1.4.1 的有效补交稿可评 MC 与 RMC，SMC 记 0。收卷窗结束仍无有效终稿，该项三分均为 0。继承的答卷保留其实际运行和接纳规则。
+三种分数使用同一批按规则选定的答卷，均以 **100 分为满分**，未测项保留未知范围。辅助研究的 25 分由背景核查 7.5 分、想法手稿化 7.5 分和命题拓展 10 分组成。1.4.1 的有效补交稿可评 MC 与 RMC，SMC 记 0。收卷窗结束仍无有效终稿，该项三分均为 0。继承的答卷保留其实际运行和接纳规则。
 
 非 Lean 基础题中，任一分数确认未满的题续答一次，三种分数均按 **80% 首答＋20% 续答**折算。独立开放研究先按**数学品味与研究能力 2∶1**合成，再计入总分。 [规则与评分索引](docs/scoring-guide.md) · [续答规则](protocol/neutral-revision.md)
 
 ## 当前结果
 
-1.4.1 收录 **23 个已结算配置**，结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
+1.4.1 收录 **24 个已结算配置**，结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
 
 ### 总榜
 
-截图选择**近期模型**和**各型号最高已测档位**，共 12 个配置，按 SMC 排序。
+截图选择**近期模型**和**各型号最高已测档位**，共 16 个配置，按 SMC 排序。
 
 [![Math Gauge 1.4.1 总榜，近期模型与最高已测档位](docs/screenshots/leaderboard-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest#leaderboard)
 
@@ -70,13 +70,13 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 ### 耗时与成绩
 
-横轴是 22 个固定样本的全部均时，纵轴是总榜 SMC，虚线标出 Pareto 前沿。 计时口径
+横轴是 22 个固定样本的全部均时，纵轴是总榜 SMC，虚线标出 Pareto 前沿。 [计时口径](docs/answer-timings.md)
 
 [![Math Gauge 1.4.1 耗时与 SMC 前沿](docs/screenshots/time-frontier-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest&cost-axis=time&cost-score=strict#cost-frontier)
 
 ### 雷霆大思考
 
-雷霆值结合耗时、总 token 和数学产出。已核实的输出触顶按受影响作答的已记录用量加权。截图显示近期模型的最高已测档位，共 14 个配置。
+雷霆值结合耗时、总 token 和数学产出。已核实的输出触顶按受影响作答的已记录用量加权。截图显示近期模型的最高已测档位，共 15 个配置。
 
 [![Math Gauge 1.4.1 雷霆值与输出触顶](docs/screenshots/reasoning-comparison-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-view=recent&model-effort=highest#reasoning-comparison)
 

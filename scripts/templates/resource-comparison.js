@@ -4,8 +4,7 @@
  const scopes=['total','open','directed'], legs=['uncached_input_tokens','cached_input_tokens','cache_write_input_tokens','output_tokens'];
  const costs=(row,scope)=>scope==='total'?row:row.cost_breakdown?.[scope];
  const subtotalOnly=charge=>charge?.display_known_subtotal===true&&charge.total_usd==null;
- const costAmount=charge=>subtotalOnly(charge)?charge.known_usd:charge?.total_usd;
- const tokenPrefix=usage=>usage.complete||usage.display_recorded_total?'':'≥ ';
+ const costAmount=charge=>charge?.total_usd??(subtotalOnly(charge)||charge?.display_recorded_total?charge.known_usd:null);
  function comparisonPoint(row,usage,scope){
   const tokens=usage?.[scope],charge=costs(row,scope);
   const dollars=costAmount(charge);
@@ -24,12 +23,14 @@
   return {open:values[0],directed:values[1],share:values[0]/(values[0]+values[1]),
    partial:metric==='cost'?charge.some(c=>c.status!=='observed'):!openUsage.complete||!directedUsage.complete};
  }
- if(typeof module!=='undefined'&&module.exports)module.exports={comparisonPoint,distribution,tokenPrefix};
+ if(typeof module!=='undefined'&&module.exports)module.exports={comparisonPoint,distribution};
  if(typeof document==='undefined')return;
+ const {formatTokens,formatTokenUsage}=globalThis.MathGaugeTokenFormat;
  const source=document.getElementById('cost-reference-data'),anchor=document.getElementById('cost-frontier');
  if(!source||!anchor)return;
  const cost=JSON.parse(source.textContent),baseUsage=cost.token_reference?.models,comparison=cost.resource_comparison;
  const retries=window.MGRetryResources;
+ const receiptNote=retries?.receiptNote;
  if(!/^1\.4\.[01]$/.test(cost.benchmark_version)||!baseUsage||comparison?.schema!=='math-gauge.local-resource-comparison/v1')return;
  const settled=new Set((window.MG?.d.models??[]).filter(model=>model.ranking_complete===true).map(model=>model.id));
  const allRows=cost.models.filter(row=>settled.has(row.model_id)&&baseUsage[row.model_id]&&comparison.models[row.model_id]&&
@@ -48,10 +49,11 @@
     'Ordered by the open-task share. Select a model to compare its three-hour proofs.'],
   total:['全部','All tasks'],open:['开放任务','Open tasks'],directed:['定向任务','Directed tasks'],
   openProofs:['开放证明','Open proofs'],directedProofs:['定向证明','Directed proofs'],
-  output:['输出 Token','Output tokens'],tokens:['总 Token','Total tokens'],cost:['参考成本','Reference cost'],
-  millions:['总 token／百万 · 对数刻度','Total tokens / million · log scale'],
+  output:['输出 Token','Output tokens'],tokens:['总 Token','Total tokens'],tokenUnit:['Token','tokens'],
+  cost:['参考成本','Reference cost'],tokenAxis:['总 Token · 对数刻度','Total tokens · log scale'],
   dollars:['参考成本／美元 · 对数刻度','Reference cost / USD · log scale'],
   usdPerMillion:['美元／百万 token','USD / million tokens'],
+  rateUnit:['／百万','/M'],
   avgPrice:['本次每百万 token 参考成本','Reference cost per million used'],
   quoted:['采用费率','Retained tariffs'],charged:['分项费用','Reference charges'],
   billingItem:['计费项','Billing component'],baseTariff:['基础费率','Base rate'],
@@ -66,6 +68,7 @@
   noModel:['选择模型','Select model'],scope:['资源范围','Resource scope'],
   metric:['消耗指标','Resource measure'],shareLegend:['＊ 含用量缺口或参考费用估算，份额按图中所选口径计算。',
     '* Includes missing usage or an estimated reference cost. Shares use the selected measure.'],
+  recordedShare:['按已记录值计算','Based on recorded values'],
   pointNotes:['按已记录用量绘图。≥ 标明用量缺口，≈ 标明参考成本估算。','Plots recorded usage. ≥ marks a gap in usage; ≈ marks an estimated reference cost.'],
   splitUnknown:['已核实的费率如表。现有账本无法复算分项费用。','Retained rates are shown. The available ledger does not reconcile a cost by component.'],
   mix:['同一构成的每百万 token 参考价','Reference price per million at the same mix'],
@@ -80,7 +83,7 @@
  const format=(value,fraction=0)=>value.toLocaleString(language==='en'?'en-US':'zh-CN',{maximumFractionDigits:fraction});
  const money=value=>'$'+format(value,value<1?4:2);
  const price=(value,estimated)=>(estimated&&!retries?'≈ ':'')+money(value);
- const number=value=>value==null?'—':format(value);
+ const tokenCount=value=>formatTokens(value,language);
  const make=(tag,text,cls)=>{
   const n=document.createElement(tag);
   if(text!=null)n.textContent=text;
@@ -103,6 +106,8 @@
   return {element,head,heading,subtitle,body};
  }
  const spending=panel('resource-comparison'),allocation=panel('task-resource-allocation');
+ const brandAllocation=cost.benchmark_version==='1.4.1';
+ if(brandAllocation)allocation.element.classList.add('resource-branded-allocation');
  retries?.mount(spending.head);
  retries?.mount(allocation.head);
  anchor.after(spending.element,allocation.element);
@@ -120,6 +125,10 @@
  #cost-frontier .panel-head:not(.retry-resource-head){flex-wrap:wrap;gap:8px}
  .resource-chart-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px}
  .resource-comparison .panel-head{flex-wrap:wrap;gap:10px}
+ .resource-comparison .retry-resource-head>.cost-buttons{
+  grid-area:controls;justify-self:start;display:inline-grid;grid-auto-flow:column;grid-auto-columns:minmax(0,max-content)
+ }
+ .resource-comparison .retry-resource-head>.cost-buttons button{white-space:normal}
  .resource-comparison .resource-body{padding:0 var(--panel-gutter,24px) var(--panel-spacing,16px)}
  .resource-comparison .resource-cost-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:var(--panel-spacing,16px)}
  .resource-comparison .resource-plot-card{display:flex;flex-direction:column;min-width:0}
@@ -152,24 +161,29 @@
  .resource-comparison .resource-legend{display:flex;gap:18px;margin:0 0 8px;font-size:12px;color:var(--muted)}
  .resource-comparison .resource-legend span{display:flex;align-items:center;gap:6px}
  .resource-comparison .resource-legend i{width:10px;height:10px;border-radius:2px}
- .resource-comparison .resource-open{background:#5267b4}
- .resource-comparison .resource-directed{background:#c8d2eb}
- .resource-allocation-scroll{overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
- .resource-allocation-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
- .resource-allocation-plot{display:grid;grid-template-columns:34px minmax(0,1fr);min-width:calc(34px + var(--column-count) * 44px);--bar-height:120px;--share-height:22px}
- .resource-allocation-axis{display:flex;flex-direction:column;justify-content:space-between;height:calc(var(--bar-height) + 11px);margin-top:calc(var(--share-height) - 5px);color:var(--muted);font:10px var(--mono,monospace)}
- .resource-allocation-columns{position:relative;display:grid;grid-template-columns:repeat(var(--column-count),minmax(0,1fr))}
- .resource-allocation-columns::before{content:"";position:absolute;inset-inline:0;top:var(--share-height);height:var(--bar-height);pointer-events:none;background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 50%;border-bottom:1px solid var(--line)}
- .resource-comparison .resource-column{position:relative;display:grid;grid-template-rows:var(--share-height) var(--bar-height) minmax(46px,auto);justify-items:center;min-width:0;padding:0 1px;border:0;border-radius:6px;color:var(--ink);background:transparent;font:inherit;cursor:pointer}
- .resource-comparison .resource-column:hover,.resource-comparison .resource-column[aria-pressed=true]{background:var(--accent-soft)}
- .resource-comparison .resource-column:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
- .resource-comparison .resource-bar{display:flex;flex-direction:column;align-self:stretch;width:clamp(17px,46%,30px);border-radius:2px 2px 0 0;overflow:hidden}
- .resource-comparison .resource-share{font:500 10px var(--mono,monospace);align-self:center;white-space:nowrap}
- .resource-comparison .resource-column-label{display:grid;align-content:start;gap:2px;padding-block:6px 3px;font-size:9px;line-height:1.15;letter-spacing:-.02em;white-space:nowrap}
- .resource-comparison .resource-column-label small{color:var(--muted);font:9px var(--mono,monospace)}
+ .resource-comparison .resource-open{background:var(--resource-open-color,#5267b4)}
+ .resource-comparison .resource-directed{background:var(--resource-directed-color,#c8d2eb)}
+ .resource-branded-allocation{--resource-open-color:#57677d;--resource-directed-color:#d4dce8}
+ .resource-branded-allocation .resource-allocation-row{
+  --resource-open-color:var(--allocation-brand,#57677d);
+  --resource-directed-color:color-mix(in srgb,var(--resource-open-color) var(--bar-pale-tone,26%),var(--paper,#fff))
+ }
+ .resource-allocation-line{display:grid;grid-template-columns:var(--chart-model-width,220px) minmax(0,1fr) 56px;align-items:center;gap:var(--chart-column-gap,12px);padding-inline:4px}
+ .resource-allocation-axis{grid-column:2;display:flex;justify-content:space-between;padding-bottom:4px;color:var(--muted);font:10px var(--mono,monospace)}
+ .resource-comparison .resource-allocation-row{width:100%;min-height:28px;padding-block:3px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;text-align:start;cursor:pointer}
+ .resource-comparison .resource-allocation-row:last-child{border-bottom:1px solid var(--line)}
+ .resource-comparison .resource-allocation-row:hover,.resource-comparison .resource-allocation-row[aria-pressed=true]{background:var(--accent-soft)}
+ .resource-comparison .resource-allocation-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+ .resource-comparison .resource-allocation-name{display:flex;align-items:center;min-width:0;gap:7px;font-size:12px;font-weight:500;line-height:18px}
+ .resource-comparison .resource-allocation-name img{flex:none;width:15px;height:15px;object-fit:contain}
+ .resource-comparison .resource-allocation-name span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .resource-comparison .resource-bar{display:block;height:10px;border-radius:2px;overflow:hidden}
+ .resource-comparison .resource-bar .resource-open{display:block;height:100%}
+ .resource-comparison .resource-share{font:500 11px var(--mono,monospace);text-align:end;white-space:nowrap}
  .resource-comparison h3{font-size:14px;margin:0 0 5px}
  @media(max-width:820px){.resource-comparison .resource-cost-layout{grid-template-columns:1fr}}
- @media(max-width:520px){.resource-comparison :is(.resource-detail,.resource-plot-card){padding-inline:10px}.resource-comparison .resource-scatter{min-height:245px}.resource-allocation-plot{--bar-height:104px}}
+ @media(max-width:600px){.resource-allocation-line{grid-template-columns:minmax(0,1.35fr) minmax(54px,1fr) 44px;gap:8px}}
+ @media(max-width:520px){.resource-comparison :is(.resource-detail,.resource-plot-card){padding-inline:10px}.resource-comparison .resource-scatter{min-height:245px}}
  `;
  spending.element.before(styles);
  const chart=make('div',null,'resource-scatter'),detail=make('div',null,'resource-detail'),plotNote=make('p',null,'resource-hint');
@@ -203,8 +217,9 @@
    ticks:Array.from({length:max-min+1},(_,i)=>10**(min+i))};
  }
  function pointLabel(row,point){
-  return row.label+' · '+tokenPrefix(usage[row.model_id][scope])+format(point.millionTokens,2)+' M tokens · '+
-   (point.partialCost?'≥ ':'')+price(point.dollars,point.estimated)+(point.unit==null?'':' · '+money(point.unit)+' / M tokens');
+  return row.label+' · '+formatTokenUsage(usage[row.model_id][scope],language)+' '+t('tokenUnit')+' · '+
+   (point.partialCost&&!row.display_recorded_total?'≥ ':'')+price(point.dollars,point.estimated)+
+   (point.unit==null?'':' · '+money(point.unit)+t('rateUnit')+' '+t('tokenUnit'));
  }
  function annotation(){
   if(!label)return;
@@ -226,7 +241,13 @@
    const point=comparisonPoint(row,usage[row.model_id],scope);
    return point?[{row,point}]:[];
   });
-  chart.replaceChildren();plotNote.textContent=t('pointNotes');
+  chart.replaceChildren();
+  const lowerBound=points.some(({row,point})=>{
+   const tokens=usage[row.model_id][scope];
+   return !tokens.complete&&!tokens.display_recorded_total||point.partialCost&&!row.display_recorded_total;
+  });
+  plotNote.hidden=!!receiptNote&&!lowerBound;
+  plotNote.textContent=plotNote.hidden?'':t('pointNotes');
   if(!points.length){chart.append(make('p',t('none'),'resource-hint'));return}
   const L=44,R=W-21,T=25,B=H-39;
   const bounds=retries?rows.flatMap(row=>[false,true].map(include=>comparisonPoint(
@@ -241,16 +262,16 @@
   }
   for(const value of y.ticks){
    layer.append(svg('line',{x1:L,x2:R,y1:y.map(value),y2:y.map(value),class:'resource-grid'}),
-    svg('text',{x:L-7,y:y.map(value)+4,'text-anchor':'end',class:'resource-axis'},format(value,2)));
+    svg('text',{x:L-7,y:y.map(value)+4,'text-anchor':'end',class:'resource-axis'},tokenCount(value*1e6)));
   }
-  layer.append(svg('text',{x:L,y:14,class:'resource-axis'},t('millions')),
+  layer.append(svg('text',{x:L,y:14,class:'resource-axis'},t('tokenAxis')),
    svg('text',{x:(L+R)/2,y:H-10,'text-anchor':'middle',class:'resource-axis'},t('dollars')));
   for(const rate of [0.01,0.1,1,10,100]){
    const low=Math.max(x.min,y.min*rate),high=Math.min(x.max,y.max*rate);
    if(high<=low)continue;
    const x1=x.map(low),y1=y.map(low/rate),x2=x.map(high),y2=y.map(high/rate);
    layer.append(svg('line',{x1,y1,x2,y2,class:'resource-isoline'}),
-    svg('text',{x:x2-6,y:y2+(y2<T+8?12:-4),'text-anchor':'end',class:'resource-axis'},money(rate)+'/M'));
+    svg('text',{x:x2-6,y:y2+(y2<T+8?12:-4),'text-anchor':'end',class:'resource-axis'},money(rate)+t('rateUnit')));
   }
   for(const {row,point} of points){
    const id=row.model_id,px=x.map(point.dollars),py=y.map(point.millionTokens),color=row.theme.color||'#5164a0';
@@ -260,6 +281,7 @@
    marker.style.setProperty('--resource-color',color);
    marker.append(svg('title',{},pointLabel(row,point)));
    marker.setAttribute('aria-pressed',String(id===selected));
+   if(receiptNote&&row.display_recorded_total)marker.setAttribute('aria-describedby',receiptNote.id);
    marker.addEventListener('click',()=>choose(id));
    marker.addEventListener('keydown',event=>{
     if(['Enter',' '].includes(event.key)){event.preventDefault();choose(id)}
@@ -291,9 +313,10 @@
   const breakdown=retries?retries.components(selected,scope,record.cost_components[scope]):record.cost_components[scope];
   picker.value=selected;picker.setAttribute('aria-label',t('noModel'));
   const numbers=make('dl',null,'resource-summary');
+  if(receiptNote&&row.display_recorded_total)numbers.setAttribute('aria-describedby',receiptNote.id);
   for(const [key,value] of [
-   ['tokens',tokenPrefix(tokens)+number(tokens.total_tokens)],
-   ['cost',costAmount(charge)==null?'—':(subtotalOnly(charge)?'≥ ':'')+price(costAmount(charge),charge.status==='estimated')],
+   ['tokens',formatTokenUsage(tokens,language)],
+   ['cost',costAmount(charge)==null?'—':(subtotalOnly(charge)&&!charge.display_recorded_total?'≥ ':'')+price(costAmount(charge),charge.status==='estimated')],
    ['avgPrice',point?.unit==null?'—':price(point.unit,point.estimated)]
   ]){
    const cell=make('div');cell.append(make('dt',t(key)),make('dd',value));numbers.append(cell);
@@ -337,43 +360,42 @@
   }).sort((a,b)=>b.data.share-a.data.share||a.row.label.localeCompare(b.row.label));
   bars.replaceChildren(legend);
   if(!matches.length){bars.append(make('p',t('noShares'),'resource-hint'));return}
-  const scroll=make('div',null,'resource-allocation-scroll');scroll.tabIndex=0;scroll.setAttribute('role','region');
-  scroll.setAttribute('aria-label',t('allocation'));
-  const group=make('div',null,'resource-allocation-plot'),axis=make('div',null,'resource-allocation-axis');
-  group.style.setProperty('--column-count',matches.length);
-  axis.setAttribute('aria-hidden','true');axis.append(...['100%','50%','0%'].map(tick=>make('span',tick)));
-  const columns=make('div',null,'resource-allocation-columns');group.append(axis,columns);scroll.append(group);bars.append(scroll);
+  const header=make('div',null,'resource-allocation-line'),axis=make('span',null,'resource-allocation-axis');
+  header.setAttribute('aria-hidden','true');axis.append(...['0%','50%','100%'].map(tick=>make('span',tick)));
+  const list=make('div');header.append(axis);bars.append(header,list);
   for(const {row,data} of matches){
-   const id=row.model_id,button=make('button',null,'resource-column');
+   const id=row.model_id,button=make('button',null,'resource-allocation-line resource-allocation-row');
    button.type='button';button.dataset.resourceAllocation=id;
-   const effort=row.label.match(/\s+\(([^)]+)\)$|\s+(Max)$/i);
-   const compact=row.label.slice(0,effort?.index??row.label.length).replace(/^Claude /,'')
-    .replace(/ (?:Hydrogen|Flash|Pro)$/,'');
-   const version=compact.match(/\s+(v?\d+(?:\.\d+)*)$/i);
-   const name=make('span',null,'resource-column-label');
-   name.append(make('span',compact.slice(0,version?.index??compact.length)));
-   if(version)name.append(make('span',version[1]));
-   if(effort)name.append(make('small',(effort[1]??effort[2]).toLowerCase()));
-   const track=make('span',null,'resource-bar'),open=make('span',null,'resource-open'),directed=make('span',null,'resource-directed');
-   open.style.height=(data.share*100)+'%';directed.style.height=((1-data.share)*100)+'%';
-   track.setAttribute('aria-hidden','true');track.append(directed,open);
+   if(brandAllocation&&row.theme?.color)button.style.setProperty('--allocation-brand',row.theme.color);
+   const name=make('span',null,'resource-allocation-name');
+   if(row.logo?.data_url){
+    const icon=make('img');icon.src=row.logo.data_url;icon.alt='';name.append(icon);
+   }
+   name.append(make('span',row.label));
+   const track=make('span',null,'resource-bar resource-directed'),open=make('span',null,'resource-open');
+   open.style.width=(data.share*100)+'%';
+   track.setAttribute('aria-hidden','true');track.append(open);
    const percent=format(data.share*100,1)+'%',rest=format((1-data.share)*100,1)+'%';
-   const show=metric==='cost'?money:number;
+   const show=metric==='cost'?money:tokenCount;
+   const recorded=data.partial&&receiptNote&&row.display_recorded_total;
+   const marker=recorded?receiptNote.marker:!receiptNote&&data.partial?'*':'';
    const explanation=row.label+' · '+t('open')+' '+percent+' ('+show(data.open)+') · '+
-    t('directed')+' '+rest+' ('+show(data.directed)+')'+(data.partial?' ＊':'');
+    t('directed')+' '+rest+' ('+show(data.directed)+')'+(receiptNote&&data.partial&&!recorded?' · '+t('recordedShare'):marker);
    button.setAttribute('aria-label',explanation);button.title=explanation;
-   button.append(make('span',percent+(data.partial?'*':''),'resource-share'),track,name);
+   if(recorded)button.setAttribute('aria-describedby',receiptNote.id);
+   window.MG?.markDelivery?.(button,id);
+   button.append(name,track,make('span',percent+marker,'resource-share'));
    button.setAttribute('aria-pressed',String(id===selected));
-   button.addEventListener('click',()=>choose(id));columns.append(button);
+   button.addEventListener('click',()=>choose(id));list.append(button);
   }
-  if(matches.some(({data})=>data.partial))bars.append(make('p',t('shareLegend'),'resource-hint'));
+  if(!receiptNote&&matches.some(({data})=>data.partial))bars.append(make('p',t('shareLegend'),'resource-hint'));
  }
  function proofDetails(){
   if(!selected){matched.replaceChildren();return}
   const record=comparison.models[selected].matched_proofs;
   const values=['open','directed'].map(key=>{
    const group=record[key];
-   return [t(key+'Proofs'),number(group.median_output),group.measured+'/'+group.planned,
+   return [t(key+'Proofs'),tokenCount(group.median_output),group.measured+'/'+group.planned,
            group.judged?group.passed+'/'+group.judged:'—'];
   });
   matched.replaceChildren(make('h3',byId.get(selected).label),make('p',t('matched'),'resource-hint'),

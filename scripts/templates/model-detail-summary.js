@@ -8,7 +8,10 @@
  main.classList.add('model-detail-main');
  if(retest)main.classList.add('retest-model-detail');
  const t=(zh,en)=>state.lang==='en'?en:zh;
+ const routeStyle=window.MGMathematicalStyle;
+ const routeText=labels=>t(...labels);
  const locale=labels=>labels[state.lang==='en'?'en':'zh'];
+ const usageNote=text=>globalThis.MathGaugeTokenFormat.formatTokenNote(text,state.lang);
  const modes=['strict','partial','capability'];
  const labels=['SMC','RMC','MC'];
  const category={
@@ -94,7 +97,7 @@
   const total=detail.timing.find(row=>row.scope==='total');
   const banner=node('div',null,'detail-resource-summary');
   if(grid.children.length)banner.append(grid);
-  if(retest&&cost?.note)banner.append(node('p',locale(cost.note),'detail-resource-caption panel-desc'));
+  if(retest&&cost?.note)banner.append(node('p',usageNote(locale(cost.note)),'detail-resource-caption panel-desc'));
   if(total&&total.seconds==null){
    const note=node('p',null,'detail-time-note panel-desc');
    note.append(t('计时样本 ','Timing samples ')+total.timed+'/'+total.planned+t(' 项',''));
@@ -123,7 +126,7 @@
    entry(t('中性续答','Neutral continuations'),t('已结算 ','Settled ')+reviewed+'/'+selected+t(' 题',' tasks'));
   }
 
-  for(const note of detail.notes)entry(t('运行备注','Run note'),t(note.zh,note.en));
+  for(const note of detail.notes)entry(t('运行备注','Run note'),retest?usageNote(locale(note)):locale(note));
   section.append(table);
  }
 
@@ -141,6 +144,10 @@
    legend.textContent+=t(' · 终稿已评 '+observed+'/'+planned,' · '+observed+'/'+planned+' finals reviewed');
    if(observed<planned)legend.textContent+=t(' · '+(planned-observed)+' 题缺卷计 0',
     ' · '+(planned-observed)+' non-submissions contribute zero');
+  }
+  if(style.research_sample?.observed===0){
+   legend.textContent+=t(' · 独立研究未交卷，探索取向各轴记 0',
+    ' · No independent study submission. Each exploration orientation is scored 0.');
   }
   const scale=node('div',null,'detail-style-scale');
   const ticks=node('div',null,'detail-style-ticks');
@@ -194,21 +201,27 @@
   const list=node('dl',null,'detail-route-bands');
   const fixed=routes[0]?.fixed_sample===true;
   const groups=new Map();
+  let unrated=0;
   for(const peer of routes){
+   const evidence=peer.coverage;
+   const coverage=fixed&&routeStyle?routeStyle.routeCoverageLevel(evidence,
+    {tasks:evidence?.total_tasks,goals:evidence?.total_goals}):null;
+   if(coverage==='insufficient'){unrated++;continue}
    const level=peer.similarity??peer.observed_similarity??null,observed=peer.observed_similarity!=null;
    const key=String(level)+(observed?'*':'');
    if(!groups.has(key))groups.set(key,{level,observed,peers:[]});
-   groups.get(key).peers.push(peer);
+   groups.get(key).peers.push({peer,coverage});
   }
   for(const {level,observed,peers} of groups.values()){
    const row=node('div',null,'detail-route-band');
-   const color=peers[0].tone;
+   const color=peers[0].peer.tone;
    const text=level==null?t('无估计','No estimate'):fixed?String(level/10):'≈'+level+(observed?'*':'');
    const badge=node('dt',text,'detail-route-tone mono');
    badge.style.backgroundColor=color.background;badge.style.color=color.color;
    const labels=node('dd',null,'mp-presets detail-route-peers');
-   for(const peer of peers){
+   for(const {peer,coverage:coverageLevel} of peers){
     const name=node('a',peer.label,'mp-preset detail-peer-link');
+    if(coverageLevel)routeStyle.markRouteCoverage(name,coverageLevel);
     const coverage=peer.coverage??peer.observed_coverage;
     if(coverage){
      const {tasks,goals,total_tasks,total_goals}=coverage;
@@ -219,6 +232,12 @@
     name.href=href('../'+peer.id+'/index.html');labels.append(name);
    }
    row.append(badge,labels);list.append(row);
+  }
+  if(unrated){
+   const content=document.createDocumentFragment();
+   if(groups.size)content.append(list);
+   content.append(node('p',routeStyle.unratedRoutesNote(unrated,routeText),'mp-coverage-note detail-route-scope'));
+   return content;
   }
   return list;
  }
@@ -236,6 +255,11 @@
   const group=(title,rows)=>section.append(node('h3',title,'detail-inset detail-route-group-title'),routeBands(rows));
   section.children[0].append(heatmap);
   section.append(intro);
+  if(fixed&&routeStyle){
+   const legend=routeStyle.routeCoverageLegend(routeText,node);
+   legend.classList.add('detail-route-scope');
+   section.append(legend);
+  }
   if(detail.overall_routes?.length){
    const controls=node('div',null,'segmented detail-route-switch');
    controls.setAttribute('role','group');

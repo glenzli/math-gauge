@@ -5,6 +5,8 @@
  const data=JSON.parse(document.getElementById('timing-reference-data').textContent);
  data.models=data.models.filter(model=>model.presentation_eligibility?.ranked!==false);
  const localTiming=/^1\.4\.[01]$/.test(data.benchmark_version);
+ const retestEdition=data.benchmark_version==='1.4.1';
+ const deliveryMarks=retestEdition&&typeof window.MG?.markDelivery==='function';
  const grouped=localTiming&&data.resource_groups==='open-directed/v1';
  const retries=window.MGRetryResources;
  retries?.mount(root.querySelector('.timing-head'));
@@ -79,6 +81,12 @@
  });
  const el=id=>document.getElementById(id),t=key=>messages[key][state.lang==='en'?1:0];
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
+ if(retestEdition)root.querySelector('.timing-scales-note')?.remove();
+ if(deliveryMarks){
+  messages.solid=['实心：已交齐','Solid: all submissions received'];
+  messages.striped=['斜纹：有未交卷','Striped: missing submissions'];
+  root.querySelector('.timing-chart-key')?.setAttribute('data-delivery-pattern','');
+ }
  if(localTiming){
   root.style.setProperty('--timing-readout-width','126px');
   if(grouped)root.style.setProperty('--chart-readout-width','126px');
@@ -169,13 +177,14 @@
    }
    const description=[model.harness,...[...notes.children].map(n=>n.textContent)].join('\n');
    identity.title=model.label+'\n'+description;link.title=identity.title;row.setAttribute('aria-description',description);
+   if(deliveryMarks)window.MG.markDelivery(row,model.id);
    if(!grouped)name.append(notes);
    identity.append(img,name);row.append(identity);
    const bars=node('div',null,'timing-bars');
    keys.forEach(key=>{
-    const seconds=value(model,key),info=status(model,key,seconds);
+    const seconds=value(model,key),unfinished=!deliveryMarks&&status(model,key,seconds).failed;
     const tone=grouped?seriesTone[key]:localTiming&&key!=='lean'?'weighted':key;
-    const cell=node('div',null,'timing-cell timing-'+tone+(key===state.sort?' timing-primary':'')+(info.failed?' timing-unfinished':''));
+    const cell=node('div',null,'timing-cell timing-'+tone+(key===state.sort?' timing-primary':'')+(unfinished?' timing-unfinished':''));
     if(localTiming&&!grouped&&key==='open')cell.style.setProperty('--timing-series-color',openTone);
     cell.dataset.metric=key;cell.dataset.scaleMax=String(shared.maximum);cell.dataset.seconds=seconds==null?'':String(seconds);cell.setAttribute('role','group');cell.setAttribute('aria-label',t(key));
     const track=node('div',null,'timing-track');track.style.setProperty('--timing-grid-step',(shared.step/shared.maximum*100)+'%');track.setAttribute('aria-hidden','true');
@@ -207,7 +216,7 @@
    const paired=data.dot_clock_basis==='paired-candidate-wall-time';
    const windows=observation?.dispatch_to_capture_windows_seconds;
    let note=el('timing-dispatch-observation');
-   if(paired||windows?.length){
+   if(paired?!retestEdition:windows?.length){
     if(!note){note=node('p',null,'timing-foot');note.id='timing-dispatch-observation';chart.after(note)}
     note.textContent=paired?t('dotPaired'):t('dispatchObservation').replace('{normal}',observation.normal_finals)
      .replace('{planned}',observation.planned).replace('{observed}',windows.length)

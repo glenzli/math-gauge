@@ -40,7 +40,7 @@
     for(const row of view.rows){
      const line=body.insertRow(),label=node('th'),link=node('a',row.model.label,'model-name');label.scope='row';
      const target=new URL(href('models/'+row.model.id+'/index.html'));target.searchParams.set('score',score);link.href=target.href;
-     label.append(link);line.append(label);
+     label.append(link);win.MG.appendDeliveryBadge?.(label,row.model.id);line.append(label);
      row.cells.forEach((metric,index)=>{
       const value=knownValue(metric),cell=line.insertCell();
       cell.textContent=value==null?'—':f(value)+' / '+view.columns[index].weight;

@@ -10,6 +10,49 @@ test('only the exact current cohort and unchanged descriptive policy can registe
  d.benchmark_version='1.3.0';d.exploration_orientation.models.pop();assert.equal(ui.prepare(d),null);
  const other=fixture();other.exploration_orientation.models[0].is_score=true;assert.equal(ui.prepare(other),null);
 });
+test('a 1.4.1 leaderboard addition preserves inherited levels and leaves its own evidence pending',()=>{
+ const data=fixture(),added={id:'new-model',label:'New model'};
+ data.benchmark_version='1.4.1';data.ui_base_edition='1.3.0';data.models.push(added);
+ const ready=ui.prepare(data);
+ assert.deepEqual(ready.models.map(model=>model.id),ids);
+ const view=ui.createProject(ready,data.models);
+ const axis=ui.AXES[0];
+ assert.equal(view.metrics[ids[0]][axis].exact,2);
+ assert.equal(view.metrics[added.id][axis].exact,null);
+ assert.equal(view.legend(added,'en'),'Review pending');
+});
+test('an available route cohort can register without style or inherited orientation data',()=>{
+ const style=require('../scripts/templates/mathematical-style.js');
+ const data={benchmark_version:'1.4.1',ui_base_edition:'1.3.0',
+  models:['a','b','new'].map(id=>({id,label:id,ranking_complete:true})),
+  local_mathematical_style_route_matrix:{edition:'1.4.1',schema:'math-gauge.mathematical-style-route-matrix/v2',
+   tasks:12,goals:24,models:['a','b'],pairs:[{models:['a','b'],tasks:12,goals:24,similarity:70}]}};
+ const matrix=style.prepareRouteMatrix(data);
+ assert.deepEqual(matrix.models.map(model=>model.id),['a','b']);
+ assert.deepEqual(matrix.pending.map(model=>model.id),['new']);
+ let registered;
+ const win={MG:{d:data,compareScores:()=>0},MGMathematicalStyle:style,
+  document:{getElementById:()=>null,createElement:()=>({})},
+  MGMathematicalProfile:{controller:{registerProject(value){registered=value;return true}}}};
+ assert.equal(ui.mount(win),registered);
+ assert.equal(registered.comparison.id,'route-differences');
+});
+test('route coverage gates the display while retaining genuine zero on comparable pairs',()=>{
+ const style=require('../scripts/templates/mathematical-style.js');
+ const pairs=[
+  {models:['a','b'],tasks:6,goals:12,similarity:30},
+  {models:['a','c'],tasks:9,goals:11,similarity:20},
+  {models:['b','c'],tasks:9,goals:18,similarity:0},
+ ];
+ const data={benchmark_version:'1.4.1',models:['a','b','c'].map(id=>({id,ranking_complete:true})),
+  local_mathematical_style_route_matrix:{edition:'1.4.1',schema:'math-gauge.mathematical-style-route-matrix/v2',
+   tasks:12,goals:24,models:['a','b','c'],pairs}};
+ const before=structuredClone(data);
+ const matrix=style.prepareRouteMatrix(data);
+ assert.deepEqual([...matrix.pairs.values()].map(({coverage,estimate})=>[coverage,estimate]),
+  [['limited',70],['insufficient',null],['adequate',100]]);
+ assert.deepEqual(data,before);
+});
 test('the display adapter preserves integer levels, genuine zero and unknown without rewriting the source',()=>{
  const data=fixture(),report=data.exploration_orientation.models[0];report.axes.horizontal_expansion={grade:0,state:'reviewed_absence'};
  report.axes.experimental_exploration={grade:null,state:'missing_source'};

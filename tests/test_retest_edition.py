@@ -3,15 +3,43 @@ from pathlib import Path
 import unittest
 
 from math_gauge.scoring import (score_first_submission, score_fixed_route_similarity,
-                                score_retested_local_proofs, score_written_retest_pending_revision)
+                                score_retested_local_proofs, score_reweighted_supporting_research,
+                                score_written_retest_pending_revision)
 from scripts.project_retest_edition import (_check_replacements, add_model_profile_stylesheet,
                                            attach_unsubmitted_reasons, read, selected_delivery)
 from scripts.results_reasoning_comparison import (project_output_cap_adjustment, project_reasoning_comparison,
-                                                  project_repeated_cap_collections)
+                                                  project_repeated_cap_collections,
+                                                  reweight_reasoning_comparison)
 from scripts.results_retry_resources import project_retry_resources
 
 
 class RetestEditionTests(unittest.TestCase):
+    def test_research_reweight_keeps_unknowns_and_signed_credit(self):
+        weights = {'written': 30, 'lean': 25, 'research': 25,
+                   'independent_open_research': 10, 'open_problems': 10}
+        research = {'background-check': 7.5, 'manuscript-completion': 7.5, 'theorem-extension': 10}
+
+        def points(known, *, lower=None, upper=None, pending=False):
+            return dict(exact=None if pending else known, confirmed=known,
+                        lower=known if lower is None else lower, upper=known if upper is None else upper)
+
+        report = {'metrics': {'earned': points(0), 'overall': points(0), 'research': points(0)},
+                  'contributions': {key: points(5) for key in weights} | {
+                      'background-check': points(5),
+                      'manuscript-completion': points(2, lower=1, upper=4, pending=True),
+                      'theorem-extension': points(-1),
+                  }, 'retained_judgments': {'revision_weight': 0.2}}
+        original = deepcopy(report)
+        after = score_reweighted_supporting_research(report, source_weights=dict.fromkeys(research, '25/3'),
+            target_weights=research, group_weights=weights)
+        self.assertEqual(report, original)
+        self.assertEqual(after['retained_judgments'], original['retained_judgments'])
+        self.assertEqual(after['contributions']['theorem-extension']['exact'], -1.2)
+        self.assertEqual(after['metrics']['overall'], dict(exact=None, confirmed=25.1, lower=24.2, upper=26.9))
+        self.assertEqual(after['metrics']['research']['confirmed'], 20.4)
+        self.assertEqual(after, score_reweighted_supporting_research(after, source_weights=research,
+            target_weights=research, group_weights=weights))
+
     def test_first_submission_retains_the_fixed_denominator_with_unknown_evidence(self):
         score = score_first_submission([True] * 43 + [False] * 5 + [None] * 2, planned=50)
         self.assertEqual(score, dict(successful=43, unknown=2, planned=50,
@@ -167,6 +195,33 @@ class RetestEditionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             project_repeated_cap_collections(comparison, {'known': {'directed-a': True}})
 
+    def test_thinking_index_weights_time_and_confirmed_non_submissions(self):
+        row = dict(mean_seconds=60, total_tokens=1000, usage_complete=True, rmc=60, smc=60)
+        comparison = dict(schema='math-gauge.reasoning-comparison/v4', edition='1.4.1',
+                          reference=dict(mean_seconds=60, total_tokens=1000), models={
+                              'fast': dict(row, mean_seconds=30, total_tokens=4000),
+                              'slow': dict(row),
+                              'missing': dict(row),
+                              'unknown': dict(row),
+                          })
+        before = deepcopy(comparison)
+        models = [
+            dict(id='fast', answer_delivery=dict(planned=50, confirmed_nonnormal=0, collected_final=0)),
+            dict(id='slow', answer_delivery=dict(planned=50, confirmed_nonnormal=3, collected_final=3)),
+            dict(id='missing', answer_delivery=dict(planned=50, confirmed_nonnormal=11, collected_final=3)),
+            dict(id='unknown'),
+        ]
+        revised = reweight_reasoning_comparison(comparison, models)
+        rows = revised['models']
+        self.assertLess(rows['fast']['index'], rows['slow']['index'])
+        self.assertAlmostEqual(rows['fast']['index'], 40 * (1 / 2) ** (4 / 5) * 4 ** (1 / 5))
+        self.assertEqual(rows['slow']['index'], rows['unknown']['index'])
+        self.assertEqual(rows['missing']['delivery'], dict(planned=50, unsubmitted=8, multiplier=1.16))
+        self.assertAlmostEqual(rows['missing']['index'], rows['slow']['index'] * 1.16)
+        self.assertEqual(revised['reference'], comparison['reference'])
+        self.assertEqual(comparison, before)
+        self.assertEqual(reweight_reasoning_comparison(revised, models), revised)
+
     def test_output_cap_adjustment_uses_attributed_tokens_and_does_not_compound(self):
         comparison = {
             'sample': {'directed_timing_items': 3, 'solved_open_proofs': 1},
@@ -185,6 +240,9 @@ class RetestEditionTests(unittest.TestCase):
         self.assertEqual(result['models']['partial']['total_tokens'], 1000)
         self.assertEqual(result['models']['unknown'], comparison['models']['unknown'])
         self.assertEqual(project_output_cap_adjustment(result, outcomes, attempt_usage=usage), result)
+        weighted = dict(comparison, effort_weights={'time': 4, 'tokens': 1})
+        result_v5 = project_output_cap_adjustment(weighted, outcomes, attempt_usage=usage)
+        self.assertAlmostEqual(result_v5['models']['partial']['index'], 80 * 1.015 ** (1 / 5))
         stopped = {'partial': {'a': True, 'b': None, 'c': None, 'open': None}}
         repeated = project_output_cap_adjustment(result, outcomes, repeated_outcomes=stopped,
             attempt_usage={'partial': [dict(single, repeated=True)]})

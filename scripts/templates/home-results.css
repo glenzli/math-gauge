@@ -26,6 +26,43 @@
   --control-height: 28px;
   --bar-pale-tone: 26%;
   --bar-middle-tone: 76%;
+  --delivery-stripes: repeating-linear-gradient(135deg,
+    transparent 0 6px, #ffffffa6 6px 12px);
+}
+
+.leaderboard-page #leaderboard-desc:has(+ .delivery-stripe-key) { display: inline; }
+.leaderboard-page .delivery-stripe-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: 10px;
+  color: var(--muted);
+  font-size: var(--board-value-size);
+  white-space: nowrap;
+}
+.leaderboard-page .delivery-stripe-mark {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 8px;
+  margin-inline-start: 6px;
+  vertical-align: middle;
+  border-radius: 1px;
+  background: var(--delivery-stripes), var(--model-ink, #5d6c80);
+}
+.leaderboard-page .delivery-stripe-key .delivery-stripe-mark { margin-inline-start: 0; }
+.leaderboard-page [data-delivery-gap] :is(.reasoning-fill, .resource-bar, .mp-rank-bar) { position: relative; }
+.leaderboard-page [data-delivery-gap] :is(.score-bar, .gap-bar, .content-rate-bar, .timing-fill,
+  .first-submission-fill, .reasoning-fill, .resource-bar, .mp-rank-bar)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--delivery-stripes);
+  pointer-events: none;
+}
+.leaderboard-page .timing-chart-key[data-delivery-pattern] .timing-status-swatch.unfinished {
+  background-image: var(--delivery-stripes);
 }
 
 .leaderboard-page main > :is(.panel, .timing-reference) {

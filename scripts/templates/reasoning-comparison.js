@@ -4,8 +4,10 @@
  const board = window.MG;
  const data = board?.d.reasoning_comparison;
  const anchor = document.getElementById('task-resource-allocation') || document.getElementById('cost-frontier');
- if (data?.schema !== 'math-gauge.reasoning-comparison/v4' ||
+ const deliveryWeighted = data?.schema === 'math-gauge.reasoning-comparison/v5';
+ if ((!deliveryWeighted && data?.schema !== 'math-gauge.reasoning-comparison/v4') ||
      board.d.benchmark_version !== data.edition || !anchor) return;
+ const {formatTokens} = globalThis.MathGaugeTokenFormat;
 
  const weights = data.output_weights;
  const effort = data.effort_weights;
@@ -14,31 +16,38 @@
  const capWeight = data.output_cap_weight;
  const capRepeatWeight = data.output_cap_repeat_weight;
  const capStopWeight = data.output_cap_stop_weight;
+ const legacyRepeats = capStopWeight == null && repeatedCaps;
+ const capColumns = [
+  capWeight != null && ['outputCaps', 'affected', 'verified'],
+  capRepeatWeight != null && ['capRepeats', 'repeated', 'repeated_verified'],
+  capStopWeight != null && ['capStops', 'stopped', 'stopped_verified'],
+ ].filter(Boolean);
  const timingItems = sample.directed_timing_items + sample.solved_open_proofs;
  const sampleNote = sample.solved_open_proofs
-  ? [`耗时取 ${sample.directed_timing_items} 个定向样本和 1 道已核验完整解的开放证明。用量和产出汇总全部定向任务及该开放证明，开放证明按原榜的 ${sample.open_proof_weight} 分权重计入产出。`,
-    `Time uses ${sample.directed_timing_items} directed samples and one open proof with a verified complete solution. Usage and scores cover all directed tasks and that open proof, which retains its original weight of ${sample.open_proof_weight} points.`]
-  : [`耗时取 ${sample.directed_timing_items} 个定向样本。用量和产出汇总全部定向任务。`,
+  ? [`耗时取 ${sample.directed_timing_items} 个定向样本和一道已核验解答的开放证明。用量和产出计全部定向题及该开放证明（权重 ${sample.open_proof_weight} 分）。`,
+    `Time uses ${sample.directed_timing_items} directed samples and one open proof with a verified solution. Usage and output cover all directed tasks and that proof, which is worth ${sample.open_proof_weight} points.`]
+  : [`耗时取 ${sample.directed_timing_items} 个定向样本。用量和产出计全部定向题。`,
     `Time uses ${sample.directed_timing_items} directed samples. Usage and scores cover all directed tasks.`];
  const collectionNote = data.collection_basis === 'directed-retries-and-adopted-open'
-  ? [' 定向题最多计最后两次有效作答。开放题计采用作答和该次规则内收卷。尾段缺回执按已记录消耗近似。',
-    ' Directed tasks count up to the last two effective attempts. Open tasks use their adopted attempt and its eligible collection. Estimates use recorded resources when a tail receipt is missing.']
+  ? ['定向题最多计末两次有效作答。开放题计采用作答及规则内收卷。',
+    'Directed tasks count up to the last two effective attempts. The open proof counts the adopted attempt and its eligible collection.']
   : data.collection_basis === 'last-two-effective-attempts'
-  ? [' 每题最多计最后两次有效作答，收卷归所属作答。回执缺失按已记录消耗估算。',
-    ' Counts up to the last two effective attempts per task, with collection attached to its attempt. Estimates use recorded resources.']
+  ? ['每题最多计末两次有效作答，含对应收卷。',
+    'Counts up to the last two effective attempts per task, including their collections.']
   : data.collection_basis === 'last-timeout-and-collection'
-  ? [' 超时后开启收卷的题，计最后一次超时作答和紧接的实际收卷消耗。',
-    ' When a timeout opens collection, time and usage include the last timed-out attempt and its subsequent collection activity.']
+  ? ['超时收卷计末次超时作答及对应收卷。',
+    'Timeout collections count the last timed-out attempt and its subsequent collection.']
   : ['', ''];
  const labels = {
   title: ['雷霆大思考', 'Thunderous thinking'],
   model: ['模型', 'Model'],
-  index: ['雷霆值（估算）', 'Thinking index (estimate)'],
+  index: ['雷霆值', 'Thinking index'],
   champion: ['雷神', 'Thunder God'],
-  mean: ['样本平均耗时（分钟）', 'Sample mean time (min)'],
+  mean: ['平均耗时（分）', 'Mean time (min)'],
   totalTokens: ['总 token', 'Total tokens'],
-  scores: ['RMC / SMC', 'RMC / SMC'],
   credit: ['加权产出', 'Weighted output'],
+  capTally: ['触顶计数', 'Output-cap counts'],
+  capBreakdown: ['触顶／多次／停答', 'Caps / repeats / stops'],
   outputCaps: ['输出触顶', 'Output caps'],
   capRepeats: ['多次触顶', 'Repeated caps'],
   capStops: ['触顶停答', 'Cap-stopped tasks'],
@@ -50,18 +59,29 @@
   selected: ['采用作答', 'Adopted attempt'],
   other: ['同题其他有效作答', 'Other effective attempt on this task'],
   empty: ['当前筛选下暂无可显示的模型。', 'No configurations match these filters.'],
-  hint: [`${capWeight == null ? '' : '基础'}雷霆值等于相对投入乘以（100 − 加权产出）。产出取 ${weights.rmc}% RMC ＋ ${weights.smc}% SMC，最低计 0。耗时和总 token 各除以其中位数，再按 ${effort.time}∶${effort.tokens} 取加权几何平均。`,
-   `The ${capWeight == null ? '' : 'base '}index is relative effort × (100 − weighted output). Output is ${weights.rmc}% RMC and ${weights.smc}% SMC, floored at zero. Effort is the weighted geometric mean of time and total tokens after dividing each by its median, with a ${effort.time}:${effort.tokens} weighting.`],
-  foot: [`${sampleNote[0]}${collectionNote[0]} 总 token 汇总已记录的输入（含缓存）与输出。中位数取记录完整的配置。`,
-   `${sampleNote[1]}${collectionNote[1]} Total tokens sum recorded input, including cache, and output. Medians use complete configurations.`],
-  outputCapsFoot: [`在计时样本内，原生触顶使该次作答的已记录 token 上调 ${100 * capWeight}% 后计入雷霆投入。续接后完成也计。≥ 表示仅核验了部分样本，— 表示暂无核验记录。`,
-   `For sampled tasks, a native cap adds ${100 * capWeight}% of the affected attempt's recorded tokens to the index's effort term, including attempts that later complete. ≥ indicates partial coverage. A dash indicates unverified coverage.`],
-  capRepeatsFoot: [`同一次作答至少两次触顶时，该次作答的上调比例增加 ${100 * capRepeatWeight} 个百分点。`,
-   `Two or more caps in the same attempt add ${100 * capRepeatWeight} percentage points to that attempt's token adjustment.`],
-  capStopsFoot: [`因触顶进入收卷或终止作答时，再增加 ${100 * capStopWeight} 个百分点。三列按题计数。`,
-   `A cap that triggers collection or terminates the attempt adds ${100 * capStopWeight} percentage points. The columns count tasks.`],
-  repeatedCapsFoot: ['重复触顶收卷列为受影响题数／可核验计时样本数。同一次有效作答至少两次触顶并因此转入收卷，每题最多计一次。— 表示证据不足。这一列用于交付诊断。',
-   'The repeated-cap column shows affected tasks / verifiable timing samples. A task counts once if two or more generation caps in one effective attempt triggered collection. A dash indicates insufficient evidence. This column measures delivery behavior.'],
+  hint: deliveryWeighted
+   ? ['相对投入 ×（100 − 加权产出）×（1 ＋ 未交卷率）',
+      'Relative effort × (100 − weighted output) × (1 + non-submission rate)']
+   : ['相对投入 ×（100 − 加权产出）', 'Relative effort × (100 − weighted output)'],
+  method: ['计算方法', 'Calculation method'],
+  formula: [`产出按 ${weights.rmc}% RMC ＋ ${weights.smc}% SMC 计算，最低为 0。耗时与总 token 各除以中位数，再按 ${effort.time}∶${effort.tokens} 取加权几何平均。中位数取记录齐全的配置。`,
+   `Output uses ${weights.rmc}% RMC and ${weights.smc}% SMC, floored at zero. Effort is the ${effort.time}:${effort.tokens} weighted geometric mean of time and total tokens, normalized by their medians among configurations with complete records.`],
+  delivery: ['未交卷率为确认未交卷数除以整套规定交付数。主动交卷和有效催收均计入交付。',
+   'The non-submission rate divides confirmed missing submissions by all required deliveries. Normal finals and eligible collected finals both count as submissions.'],
+  deliveryGap: ['未交卷', 'Missing submissions'],
+  sample: [sampleNote[0] + collectionNote[0] + 'Token 按已记录的输入（含缓存）与输出计算。',
+   [sampleNote[1], collectionNote[1], 'Tokens count recorded input, including cache, and output.'].filter(Boolean).join(' ')],
+  outputCapsFoot: [`计时样本内，触顶加计该次作答已记录 token 的 ${100 * capWeight}%，续接后完成也计。`,
+   `A native cap in a timing sample adds ${100 * capWeight}% of the attempt's recorded tokens, including attempts that later complete.`],
+  capCoverage: ['已核验 {verified}/{total} 项','Verified {verified}/{total} samples'],
+  capUnverified: ['暂无核验记录', 'No verified records'],
+  capRepeatsFoot: [`同次作答多次触顶再加 ${100 * capRepeatWeight} 个百分点。`,
+   `Repeated caps in one attempt add ${100 * capRepeatWeight} percentage points.`],
+  capStopsFoot: [`触顶后收卷或停答再加 ${100 * capStopWeight} 个百分点。`,
+   `Collection or termination triggered by a cap adds ${100 * capStopWeight} percentage points.`],
+  capCountsFoot: ['触顶计数按题，悬停可查核验覆盖。— 表示暂无核验记录。', 'Cap counts are per task. Hover for verification coverage. A dash indicates no verified record.'],
+  repeatedCapsFoot: ['同次作答多次触顶并转入收卷，每题计一次。',
+   'Collection after repeated caps counts each affected task once.'],
   capFoot: ['仅列有回执支持的实际触顶事件。', 'Only output caps confirmed by a retained receipt appear here.'],
  };
  let renderKey;
@@ -93,25 +113,30 @@
  scroll.tabIndex = 0;
  scroll.setAttribute('role', 'region');
  scroll.setAttribute('aria-labelledby', title.id);
- const foot = make('p', null, 'reasoning-foot');
+ const method = make('details', null, 'reasoning-caps reasoning-method');
+ const methodSummary = make('summary');
+ const methodBody = make('div', null, 'reasoning-method-body');
+ method.append(methodSummary, methodBody);
  const capDetails = make('details', null, 'reasoning-caps');
  const capSummary = make('summary');
  const capBody = make('div', null, 'reasoning-cap-body');
  capDetails.append(capSummary, capBody);
- body.append(coverage, scroll, foot, capDetails);
+ body.append(coverage, scroll, method);
  panel.append(head, body);
  anchor.after(panel);
 
  const style = make('style');
  style.textContent = `
  .reasoning-board{scroll-margin-top:var(--masthead-offset,90px)}
- .reasoning-body{padding:0 24px 18px;min-width:0}
+ .reasoning-board>.panel-head{padding-block:12px 5px}
+ .reasoning-body{padding:0 var(--panel-gutter,24px) 16px;min-width:0}
  .reasoning-scroll:focus-visible,.reasoning-caps summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
- .reasoning-coverage{margin:0 0 8px;font-size:12px;color:var(--muted)}
+ .reasoning-coverage{margin:0 0 3px;font-size:12px;color:var(--muted)}
  .reasoning-scroll{--table-edge-gutter:max(var(--panel-gutter),22px);max-width:100%;overflow:auto}
  .reasoning-board table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
- .reasoning-board :is(th,td){padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle;text-align:right}
+ .reasoning-board :is(th,td){padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle;text-align:right}
  .reasoning-board thead th{font-size:11px;color:var(--muted);white-space:normal}
+ .reasoning-board th[data-reasoning-column="index"]{width:100%;min-width:180px}
  .reasoning-board :is(th,td):first-child{text-align:left;white-space:nowrap;padding-left:3px}
  .reasoning-board tbody tr:hover{background:var(--accent-soft)}
  .reasoning-model{display:inline-flex;align-items:center;gap:7px}
@@ -142,12 +167,11 @@
  }
  .reasoning-value{display:grid;grid-template-columns:minmax(72px,1fr) 6ch;gap:8px;align-items:center}
  .reasoning-track{height:7px;border-radius:2px;background:var(--bg)}
- .reasoning-fill{display:block;height:100%;border-radius:2px;background:var(--accent);width:var(--reasoning-value)}
- .reasoning-empty,.reasoning-foot,.reasoning-cap-body p{font-size:12px;color:var(--muted);margin:9px 0 0}
+ .reasoning-fill{display:block;height:100%;border-radius:2px;background:var(--model-color,var(--accent));width:var(--reasoning-value)}
+ .reasoning-empty,.reasoning-method-body>p,.reasoning-cap-body p{font-size:12px;color:var(--muted);margin:9px 0 0}
  .reasoning-caps{border-top:1px solid var(--line);padding-top:10px;margin-top:14px;font-size:12px}
  .reasoning-caps summary{font-weight:650;cursor:pointer;width:max-content;max-width:100%}
  .reasoning-cap-body{overflow:auto}
- @media(max-width:640px){.reasoning-body{padding-inline:14px}.reasoning-board :is(th,td){padding-inline:8px}}
  `;
  panel.prepend(style);
 
@@ -156,6 +180,7 @@
   const head = table.createTHead().insertRow();
   for (const key of headers) {
    const th = make('th', tr(key));
+   th.dataset.reasoningColumn = key;
    th.scope = 'col';
    head.append(th);
   }
@@ -191,18 +216,42 @@
   return label;
  }
 
- function bar(row, maximum) {
+ function bar(row, model, maximum) {
   const item = make('span', null, 'reasoning-value');
+  if (model.theme?.color) item.style.setProperty('--model-color', model.theme.color);
+  board.markDelivery?.(item, model.id);
   const track = make('span', null, 'reasoning-track');
   track.setAttribute('aria-hidden', 'true');
   track.style.setProperty('--reasoning-value', (100 * row.index / maximum) + '%');
   track.append(make('span', null, 'reasoning-fill'));
-  item.append(track, make('strong', fmt(row.index, 1)));
+  const value = make('strong', fmt(row.index, 1));
+  if (row.delivery?.unsubmitted) {
+   const {unsubmitted, planned, multiplier} = row.delivery;
+   value.title = `${tr('deliveryGap')} ${unsubmitted}/${planned} · ×${fmt(multiplier, 2)}`;
+  }
+  item.append(track, value);
   return item;
  }
 
- function capSample(affected, verified, total) {
-  return verified ? `${verified < total ? '≥' : ''}${fmt(affected)} / ${fmt(total)}` : fmt(null);
+ function capCell(row, modelId) {
+  const counts = row.output_cap_counts;
+  const entries = capColumns.map(([label, number, covered]) =>
+   [label, counts?.[number], counts?.[covered], counts?.sample_size ?? timingItems]);
+  if (legacyRepeats) {
+   const record = legacyRepeats[modelId];
+   entries.push(['repeatedCaps', record?.affected, record?.verified, timingItems]);
+  }
+  const values = entries.map(([, amount, verified]) => fmt(verified ? amount : null));
+  const details = entries.map(([label, , verified, total], i) => {
+   const coverage = verified
+    ? tr('capCoverage').replace('{verified}', fmt(verified)).replace('{total}', fmt(total))
+    : tr('capUnverified');
+   return `${tr(label)} ${values[i]} · ${coverage}`;
+  });
+  const cell = make('span', values.join(' / '));
+  cell.title = details.join('\n');
+  cell.setAttribute('aria-label', details.join(' · '));
+  return cell;
  }
 
  function render() {
@@ -220,28 +269,26 @@
    ? `${ranked.length}/${count} configurations · ${timingItems} timing samples`
    : `${ranked.length}/${count} 个配置 · ${timingItems} 个计时样本`;
   hint.textContent = tr('hint');
-  foot.textContent = tr('foot') + (capWeight != null ? ` ${tr('outputCapsFoot')}` : '') +
-   (capRepeatWeight != null ? ` ${tr('capRepeatsFoot')}` : '') +
-   (capStopWeight != null ? ` ${tr('capStopsFoot')}` : repeatedCaps ? ` ${tr('repeatedCapsFoot')}` : '');
+  methodSummary.textContent = tr('method');
+  const capRules = [
+   capWeight != null && tr('outputCapsFoot'),
+   capRepeatWeight != null && tr('capRepeatsFoot'),
+   capStopWeight != null && tr('capStopsFoot'),
+   capWeight != null && tr('capCountsFoot'),
+   capStopWeight == null && repeatedCaps && tr('repeatedCapsFoot'),
+  ].filter(Boolean).join(en ? ' ' : '');
+  methodBody.replaceChildren(make('p', tr('formula')), make('p', tr('sample')),
+   ...(deliveryWeighted ? [make('p', tr('delivery'))] : []),
+   ...(capRules ? [make('p', capRules)] : []), capDetails);
   const maximum = Math.max(1, ...Object.values(groupModels).map(row => row.index));
-  const headers = ['model', 'index', 'mean', 'totalTokens', 'scores', 'credit'];
-  if (capWeight != null) headers.push('outputCaps');
-  if (capRepeatWeight != null) headers.push('capRepeats');
-  if (capStopWeight != null) headers.push('capStops');
-  else if (repeatedCaps) headers.push('repeatedCaps');
+  const headers = ['model', 'index', 'mean', 'totalTokens', 'credit'];
+  const showCaps = capColumns.length > 0 || legacyRepeats;
+  if (showCaps) headers.push(capColumns.length === 3 ? 'capBreakdown' : 'capTally');
   const values = ranked.map((model, index) => {
    const row = groupModels[model.id];
-   const cells = [name(model, index === 0), bar(row, maximum), fmt(row.mean_seconds / 60, 1), fmt(row.total_tokens),
-                  fmt(row.rmc, 2) + ' / ' + fmt(row.smc, 2), fmt(row.output_credit, 2)];
-   const caps = row.output_cap_counts;
-   if (capWeight != null) cells.push(capSample(caps?.affected, caps?.verified, caps?.sample_size));
-   if (capRepeatWeight != null) cells.push(capSample(caps?.repeated, caps?.repeated_verified, caps?.sample_size));
-   if (capStopWeight != null) {
-    cells.push(capSample(caps?.stopped, caps?.stopped_verified, caps?.sample_size));
-   } else if (repeatedCaps) {
-    const counts = repeatedCaps[model.id];
-    cells.push(counts ? `${fmt(counts.affected)} / ${fmt(counts.verified)}` : fmt(null));
-   }
+   const cells = [name(model, index === 0), bar(row, model, maximum), fmt(row.mean_seconds / 60, 1),
+                  formatTokens(row.total_tokens, board.state.lang), fmt(row.output_credit, 2)];
+   if (showCaps) cells.push(capCell(row, model.id));
    return cells;
   });
   scroll.replaceChildren(values.length
@@ -252,7 +299,7 @@
   capDetails.hidden = events.length === 0;
   capSummary.textContent = `${tr('caps')} · ${events.length}`;
   capBody.replaceChildren(table(['model', 'capSize', 'capTime', 'attempt'], events.map(event =>
-   [name(shown.get(event.model_id)), fmt(event.limit_tokens), fmt(event.elapsed_seconds / 60, 1),
+   [name(shown.get(event.model_id)), formatTokens(event.limit_tokens, board.state.lang), fmt(event.elapsed_seconds / 60, 1),
     tr(event.selected_attempt ? 'selected' : 'other')])),
   make('p', tr('capFoot')));
  }

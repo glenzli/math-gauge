@@ -46,17 +46,17 @@ For a first example, read the [matrix-estimate idea-to-manuscript task](cases/ma
 | **RMC · Reliable Mathematical Capability** | Reliable mathematical work after deductions for false claims, misjudgments and related errors. |
 | **MC · Mathematical Capability** | Verified positive mathematical contributions, including valid progress on unfinished tasks. |
 
-All three scores use the same answers selected by the rules and a **100-point scale**. Unrun tasks retain unknown ranges. Valid late submissions in 1.4.1 can earn MC and RMC and receive zero SMC. If the collection window closes without a valid final, all three scores for that delivery are zero. Inherited results retain their actual execution and admission conditions.
+All three scores use the same answers selected by the rules and a **100-point scale**. Unrun tasks retain unknown ranges. Valid late submissions in 1.4.1 can earn MC and RMC and receive zero SMC. If the collection window closes without a valid final, all three scores for that delivery are zero. Inherited results retain their actual execution and admission conditions. The 25 supporting research points comprise 7.5 for background checks, 7.5 for idea-to-manuscript tasks and 10 for theorem extensions.
 
 A non-Lean base task gets one neutral revision when any of its three scores is confirmed below full credit. Each score then uses **80% of the first answer plus 20% of the revision**. Independent open research combines **mathematical taste and research capacity at 2:1** before entering the overall score. [Scoring guide](docs/scoring-guide.md#english) · [Revision protocol](protocol/neutral-revision.md)
 
 ## Current results
 
-Edition 1.4.1 covers **23 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
+Edition 1.4.1 covers **24 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
 
 ### Overall leaderboard
 
-The chart shows **recent models at their highest tested effort**, with 12 configurations ranked by SMC.
+The chart shows **recent models at their highest tested effort**, with 16 configurations ranked by SMC.
 
 [![Math Gauge 1.4.1 leaderboard, recent models at highest tested effort](docs/screenshots/leaderboard-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest#leaderboard)
 
@@ -74,7 +74,7 @@ The chart plots mean time across 22 fixed samples against overall SMC. The dashe
 
 ### Thunderous thinking
 
-The index combines time, total tokens and mathematical output. Verified cap events add weight to the recorded tokens of the affected attempt. The screenshot shows 14 recent configurations at their highest tested effort.
+The index combines time, total tokens and mathematical output. Verified cap events add weight to the recorded tokens of the affected attempt. The screenshot shows 15 recent configurations at their highest tested effort.
 
 [![Math Gauge 1.4.1 thinking index and output caps](docs/screenshots/reasoning-comparison-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-view=recent&model-effort=highest#reasoning-comparison)
 

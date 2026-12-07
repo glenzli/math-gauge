@@ -3,8 +3,8 @@
  'use strict';
  const {d,state,node,result,f}=MG,main=document.querySelector('main');if(!main)return;
  const isIndependent=(d.ui_base_edition||d.benchmark_version)==='1.3.0'&&!!d.research_preview;
- const currentGuide=d.benchmark_version==='1.4.0'&&d.active_score&&d.local_edition_preview?.reclassification;
  const retestEdition=window.MGEdition?.selected==='1.4.1';
+ const currentGuide=(d.benchmark_version==='1.4.0'||retestEdition)&&d.active_score&&d.local_edition_preview?.reclassification;
  const retainedV7=d.benchmark_version==='1.3.0'&&d.research_preview?.schema==='math-gauge.research-board-preview/v7'
   &&d.score_construct==='independent-research-item-weights-v0.1.0'&&!!d.research_preview.item_weights;
  const strictCredit=isIndependent&&(['math-gauge.research-board-preview/v4','math-gauge.research-board-preview/v5','math-gauge.research-board-preview/v6'].includes(d.research_preview.schema)||retainedV7||d.benchmark_version==='1.4.0'&&!!d.local_edition_preview?.reclassification&&['math-gauge.research-board-preview/v7','math-gauge.research-board-preview/v8'].includes(d.research_preview.schema));
@@ -79,6 +79,12 @@
   const {active_weights:weights,active_counts:active,full_capacity:full}=d.active_score;
   const {ordinary,open_problems:open}=d.local_edition_preview.counts;
   const {taste,capacity:researchCapacity}=d.research_preview.item_weights;
+  const researchPoints=retestEdition&&d.active_score.supporting_research_points;
+  const researchWeights=researchPoints?text(
+   `4 项背景核查、5 项想法手稿化、6 项命题拓展，分别占总分 ${researchPoints['background-check']}、${researchPoints['manuscript-completion']}、${researchPoints['theorem-extension']} 分。`,
+   `Four background checks, five idea-to-manuscript tasks and six theorem extensions contribute ${researchPoints['background-check']}, ${researchPoints['manuscript-completion']} and ${researchPoints['theorem-extension']} points to the overall score.`):text(
+   '4 项背景核查、5 项想法手稿化、6 项命题拓展，三个子类等权。',
+   'Four background checks, five idea-to-manuscript tasks and six theorem extensions. The three subcategories are equally weighted.');
   const common=ordinary.common_families,advanced=ordinary.families-common;
   const title=retestEdition?text('1.4.1 评测指南','1.4.1 assessment guide'):text('1.4 评测指南','1.4 assessment guide');
   Object.assign(shell.dataset,{tasks:String(active.tasks),public:String(active.public),
@@ -108,7 +114,7 @@
    ['Lean',text('8 项首答＋整章 3 轮自查','8 first answers and 3 chapter self-check rounds'),String(weights.lean),
     text('4 项语义审计、4 项形式化及固定三轮对齐自查，按 10∶15∶10 分配。','Four semantic audits, four formalizations and three fixed alignment self-checks, weighted 10:15:10.')],
    [text('辅助研究','Supporting research'),text('15 项首答','15 first answers'),String(weights.research),
-    text('4 项背景核查、5 项想法手稿化、6 项命题拓展，三个子类等权。','Four background checks, five idea-to-manuscript tasks and six theorem extensions. The three subcategories are equally weighted.')],
+    researchWeights],
    [text('独立开放研究','Independent open research'),text('1 题，连续 3 稿','1 task, 3 consecutive manuscripts'),String(weights.independent_open_research),
     text(`数学品味与研究能力按 ${taste}∶${researchCapacity} 合成题分。`,`Mathematical taste and research capacity are combined at ${taste}:${researchCapacity}.`)],
    [text('开放证明','Open proofs'),text(`${open.tasks} 道独立首答`,`${open.tasks} independent first answers`),String(weights.open_problems),
@@ -288,10 +294,39 @@
   const note=document.querySelector('.category-ranking-note');
   if(note){let link=note.querySelector('[data-header-contribution]');if(!link){link=node('a');link.setAttribute('data-header-contribution','');note.append(' ',link)}link.href='#assessment-guide';link.textContent=text('权重与计分方法 →','Weights and scoring →');link.onclick=()=>{const guide=document.getElementById('assessment-guide');if(guide)guide.open=true};}
  }
+ function leaderboardTestNotes(){
+  const board=document.getElementById('leaderboard');
+  if(!board)return;
+  const notes=[
+   ['deepseek-v4.1-flash-1017','DeepSeek v4.1 Flash',text(
+    '在 DSH 上多次未交卷，换用 Pi Agent 后交卷率无明显改善。总榜采用 Codex 成绩。',
+    'Several DeepSeek Harness (DSH) runs ended without a submission. Pi Agent showed no clear improvement in the submission rate, so the leaderboard uses Codex results.')],
+   ['minimax-m4-max','MiniMax M4',text(
+    '抽样中，xHigh 与 Max 的交卷率无明显差异，完整评测采用 Max。',
+    'Sampled runs showed similar submission rates at xHigh and Max. The full evaluation used Max.')],
+   ['glm-5.4-max','GLM 5.4',text(
+    '抽样中，High 与 Max 的交卷率无明显差异，完整评测采用 Max。',
+    'Sampled runs showed similar submission rates at High and Max. The full evaluation used Max.')],
+  ].filter(([id])=>MG.modelVisible(id)&&d.models.some(model=>model.id===id&&model.presentation_eligibility?.ranked!==false));
+  let panel=document.getElementById('leaderboard-test-notes');
+  if(!panel){
+   panel=node('aside',null,'panel-foot');panel.id='leaderboard-test-notes';panel.dataset.original='';
+   board.querySelector(':scope > .table-wrap').after(panel);
+  }
+  panel.hidden=!notes.length;
+  panel.replaceChildren(...notes.map(([,name,copy])=>{
+   const note=node('p');note.append(node('strong',name),' · ',copy);return note;
+  }));
+ }
  function render(){
   header();
   const hasGuide=assessmentGuide();
   if(retestEdition){
+   leaderboardTestNotes();
+   const chartNote=document.querySelector('#leaderboard .score-figure .chart-note');
+   if(chartNote)chartNote.hidden=true;
+   const scoreExplanation=document.getElementById('score-explanation');
+   if(scoreExplanation)scoreExplanation.hidden=state.score==='strict';
    const deliveryNote=document.querySelector('.delivery-explanation');
    if(deliveryNote)deliveryNote.textContent=text(
     '交付列依次为主动交卷、强收有内容、规定交付数。补交单独留档，计分见本版评测指南。',

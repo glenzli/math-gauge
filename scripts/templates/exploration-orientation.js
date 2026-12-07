@@ -34,11 +34,10 @@
   if(new Set(data.models.map(model=>model.id)).size!==data.models.length)return null;
   // The inherited orientation source stays bound to its own cohort.
   // New 1.4 models enter the combined view through their local adjudications.
-  const localEdition=data.benchmark_version==='1.4.0'&&data.ui_base_edition==='1.3.0';
-  const inherited=localEdition?data.models.filter(model=>model.local_score_download!==true):data.models;
-  const current=new Map(inherited.map(model=>[model.id,model]));
+  const localEdition=/^1\.4\.[01]$/.test(data.benchmark_version)&&data.ui_base_edition==='1.3.0';
+  const current=new Map(data.models.map(model=>[model.id,model]));
   const sourceIds=new Set(value.models.map(model=>model.model_id));
-  if(sourceIds.size!==19||(!localEdition&&current.size!==19)||[...current.keys()].some(id=>!sourceIds.has(id)))return null;
+  if(sourceIds.size!==19||(!localEdition&&(current.size!==19||[...current.keys()].some(id=>!sourceIds.has(id)))))return null;
   const models=[];
   for(const profile of value.models){
    if(profile.policy_sha256!==POLICY||profile.is_score!==false||profile.higher_is_better!==null)return null;
@@ -47,39 +46,49 @@
   }
   return {component:value,models};
  }
- function createProject(ready){
+ function createProject(ready,models=ready.models){
   const reports=new Map(ready.models.map(model=>[model.id,model.profile]));
   // Bounds are plotting coordinates only. Source levels remain integers0–4;
   // null never becomes a score or a filled vertex.
-  const metrics=Object.fromEntries(ready.models.map(model=>[model.id,Object.fromEntries(AXES.map(axis=>{
-   const row=model.profile.axes[axis],value=row.grade;
-   return [axis,{exact:value,lower:value??0,upper:value??4,confirmed:value??0,state:row.state,coverage:{unit:'orientation_axis',planned:1,reviewed:value===null?0:1}}];
+  const metrics=Object.fromEntries(models.map(model=>[model.id,Object.fromEntries(AXES.map(axis=>{
+   const row=reports.get(model.id)?.axes[axis],value=row?.grade??null;
+   return [axis,{exact:value,lower:value??0,upper:value??4,confirmed:value??0,state:row?.state??'review_pending',coverage:{unit:'orientation_axis',planned:1,reviewed:value===null?0:1}}];
   }))]));
   return {id:'exploration',label:['探索取向','Exploration orientation'],maximum:4,ticks:[1,2,3,4],metrics,messages,
    axes:AXES.map(id=>({id,label:{zh:definitions[id][0][0],en:definitions[id][0][1]},description:{zh:definitions[id][1][0],en:definitions[id][1][1]}})),
    coverage:(metric,lang)=>metric.exact===null?states[metric.state][lang==='en'?1:0]:roles[lang==='en'?1:0][metric.exact],
-   legend:(model,lang)=>(reports.get(model.id).tags||[]).filter(key=>tags[key]).map(key=>tags[key][lang==='en'?1:0]).join(' · '),reports};
+   legend:(model,lang)=>{
+    const report=reports.get(model.id),index=lang==='en'?1:0;
+    return report?(report.tags||[]).filter(key=>tags[key]).map(key=>tags[key][index]).join(' · '):states.review_pending[index];
+   },reports};
  }
  function mount(win){
-  const data=win.MG?.d||win.MG?.data||win.MGResults?.data,ready=prepare(data);
+  const data=win.MG?.d||win.MG?.data||win.MGResults?.data;
   const controller=win.MGMathematicalProfile?.controller,extras=win.document.getElementById('exploration-orientation');
-  if(!ready||!controller?.registerProject||!extras)return null;
-  const orientation=createProject(ready);
+  if(!controller?.registerProject)return null;
+  const ready=prepare(data),orientation=ready?.models.length?createProject(ready,data.models):null;
   const doc=win.document,node=(tag,text,cls)=>{const item=doc.createElement(tag);if(text!==undefined)item.textContent=text;if(cls)item.className=cls;return item};
   const styleView=win.MGMathematicalStyle,style=styleView?.prepare(data);
-  const proof=style&&styleView.createProofStyle(style,data.models),project=proof||orientation;
-  project.extras=extras;
-  if(proof&&!proof.combined)project.research=orientation;
-  const stylePanel=style&&!style.matrix&&!proof?node('div'):null;
-  const expression=proof?node('section',undefined,'mp-values'):null;
+  const matrix=style?.matrix??styleView?.prepareRouteMatrix?.(data);
   const compare=win.MG?.compareScores;
+  const comparison=matrix&&styleView.createRouteProject(doc,matrix,compare);
+  const proof=style&&styleView.createProofStyle(style,data.models),project=proof||orientation;
+  if(!project||!extras){
+   const route={comparison};
+   return comparison&&controller.registerProject(route)?route:null;
+  }
+  project.extras=extras;
+  project.comparison=comparison;
+  if(proof&&!proof.combined)project.research=orientation;
+  const stylePanel=style&&!matrix&&!proof?node('div'):null;
+  const expression=proof?node('section',undefined,'mp-values'):null;
   const proofModels=proof&&compare?[...data.models].sort((a,b)=>compare(a,b,'strict')):data.models;
   const links={'support-title':['跨题补证','Cross-task corroboration'],'method-link':['方法与边界','Method and limits'],'json-link':['下载数据','Download data']};
-  if(style){
+  if(style&&orientation){
    if(stylePanel)extras.prepend(stylePanel);
    orientation.label=styleView.label;
    orientation.overviewEntry=styleView.overviewEntry;
-   const description=style.matrix||proof?
+   const description=matrix||proof?
     ['三轮独立开放研究中的探索取向 · 每轴 0–4','Exploration in three independent-research rounds · 0–4 per axis']:
     styleView.description;
    orientation.messages={...orientation.messages,title:styleView.label,description,
@@ -89,8 +98,7 @@
    links['json-link']=['下载三轮取向数据','Download three-round exploration data'];
   }
   let review,reviewTitle;
-  if(style?.matrix)project.comparison=styleView.createRouteProject(doc,style.matrix,compare);
-  if(style?.matrix||proof){
+  if(orientation&&(matrix||proof)){
    orientation.messages.coverage=[
     '每格先列三轮探索档位。附注来自另外 27 个共同首答家族中已核对的探索行动。',
     'Each cell starts with the three-round level. Notes cite counts of observed exploration in 27 other first-answer families.'
@@ -104,6 +112,8 @@
      return lang==='en'?'Seen in '+seen.difference+' different contexts':'异境见于 '+seen.difference+' 个家族';
     return '';
    };
+  }
+  if(matrix||proof){
    if(expression)extras.prepend(expression);
    review=node('details',undefined,'mp-values');
    reviewTitle=node('summary');
@@ -125,7 +135,7 @@
      styleView.renderProofExpression(doc,expression,style.actions,visible,lang);
      expressionKey=key;
     }
-    review.hidden=!proof.combined&&source!=='research';
+    review.hidden=!!project.research&&source!=='research';
    }
    const english=lang==='en',get=key=>extras.querySelector('[data-eo="'+key+'"]');
    for(const [key,text]of Object.entries(links)){
@@ -139,7 +149,8 @@
    const table=node('table',undefined,'compact mp-table'),head=node('thead'),row=node('tr');row.append(node('th',english?'Model':'模型'));
    orientation.axes.forEach(axis=>row.append(node('th',axis.label[lang])));head.append(row);const body=node('tbody');
    for(const model of models){const tr=node('tr');tr.append(node('th',model.label));for(const axis of AXES){
-    const value=orientation.reports.get(model.id).corroboration[axis],cell=node('td');
+    const value=orientation.reports.get(model.id)?.corroboration?.[axis],cell=node('td');
+    if(!value){cell.textContent=states.review_pending[english?1:0];tr.append(cell);continue}
     const lines=value.support===null?[english?'Main axis unknown; corroboration does not fill it':'主轴未知，补证不代填']:
      [(english?'Also observed elsewhere: ':'跨题亦见：')+value.support,(english?'Another context: ':'异境亦见：')+value.difference,(english?'Insufficient: ':'补证不足：')+value.insufficient];
     lines.push((english?'Screened: ':'已筛查：')+value.screened_families+'/27');lines.forEach(text=>cell.append(node('span',text,'eo-corroboration-value')));tr.append(cell);

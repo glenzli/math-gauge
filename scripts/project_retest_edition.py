@@ -6,7 +6,8 @@ from pathlib import Path
 import posixpath
 import re
 
-from math_gauge.scoring import score_first_submission, score_retested_local_proofs
+from math_gauge.scoring import (score_first_submission, score_retested_local_proofs,
+                                score_reweighted_supporting_research)
 from scripts.results_editions import chart_scenes, relative
 from scripts.results_publication import DisplayAssets, atomic_write, digest
 from scripts.results_privacy import display_data, display_html
@@ -21,6 +22,7 @@ CONDITIONS = ('single_attempt', 'nonlogical_retry_3')
 MODE_SUFFIX = {'capability': '-capability', 'partial': '', 'strict': '-strict'}
 CONFIG = re.compile(r'(<script\b[^>]*\bid="edition-config"[^>]*>)([\s\S]*?)(</script>)')
 PROFILE_STYLESHEET = re.compile(r'<link\b[^>]*\bhref="([^"]*mathematical-profile\.[a-f0-9]{12}\.css)"[^>]*>')
+ASSESSMENT_WEIGHTS = Path(__file__).resolve().parents[1] / 'protocol/assessment-weights-v1.4.1.json'
 
 
 def read(path):
@@ -47,6 +49,38 @@ def set_selected_report(model, mode, report):
         model['retry']['combined'] = report
     else:
         model[mode]['nonlogical_retry_3'] = report
+
+
+def apply_assessment_weights(data, *, weight_policy=None):
+    """Project all retained score views through the 1.4.1 aggregation policy."""
+    weight_policy = read(ASSESSMENT_WEIGHTS) if weight_policy is None else weight_policy
+    if (data['benchmark_version'] != EDITION or weight_policy['edition'] != EDITION
+            or weight_policy['schema'] != 'math-gauge.assessment-weights/v1'):
+        raise ValueError('The assessment-weight policy requires 1.4.1 score reports')
+    groups = data['policy']['groups']
+    group_weights = {group['id']: group['weight'] for group in groups}
+    if group_weights != weight_policy['category_points']:
+        raise ValueError('The 1.4.1 category capacities must match the frozen total')
+    target = weight_policy['supporting_research_points']
+    subcategories = [sub for sub in data['policy']['subcategories'] if sub['id'] in target]
+    source = {sub['id']: sub['weight'] for sub in subcategories}
+    for model in data['models']:
+        for mode, condition, report in list(model_reports(model)):
+            result = score_reweighted_supporting_research(report, source_weights=source,
+                target_weights=target, group_weights=group_weights)
+            if condition == 'nonlogical_retry_3':
+                set_selected_report(model, mode, result)
+            elif mode == 'partial':
+                model['combined'] = result
+            else:
+                model[mode][condition] = result
+        set_published_scores(model)
+    for sub in subcategories:
+        sub['weight'] = target[sub['id']]
+    data['active_score']['supporting_research_points'] = deepcopy(target)
+    data['category_leaderboards'] = category_rankings(data['models'], groups)
+    data['gap_diagnostics'] = gap_diagnostics(data['models'])
+    data['chart_scenes'] = chart_scenes(data)
 
 
 def selected_delivery(before, cases):
@@ -138,7 +172,6 @@ def project_home(base, assessment, proof_policy, replacements, *, retained_writt
                 report['submission_summary'] = (deepcopy(selected) if is_selected and rows else
                     selected_delivery(submission, ()))
         model['answer_delivery'] = selected
-        set_published_scores(model)
         if rows:
             open_delta = sum(int(row['progress']['current'] >= 2) - int(row['progress']['previous'] >= 2)
                              for row in rows if row['group'] == 'open')
@@ -146,9 +179,7 @@ def project_home(base, assessment, proof_policy, replacements, *, retained_writt
                 progress = data['local_edition_preview']['open_progress']
                 count, total = progress[model['id']].split('/')
                 progress[model['id']] = f'{int(count) + open_delta}/{total}'
-    data['category_leaderboards'] = category_rankings(data['models'], data['policy']['groups'])
-    data['gap_diagnostics'] = gap_diagnostics(data['models'])
-    data['chart_scenes'] = chart_scenes(data)
+    apply_assessment_weights(data)
     return envelope
 
 
@@ -240,8 +271,9 @@ def edition_page_files(page, envelope, document, *, controllers=None):
     if matched is None:
         raise ValueError('The shared edition configuration is missing')
     configuration = json.loads(matched[2])
-    if configuration['page'] != page or SOURCE_EDITION not in configuration['versions']:
-        raise ValueError('The shared page has no retained 1.4.0 context')
+    if (configuration['page'] != page
+            or not {SOURCE_EDITION, EDITION}.intersection(configuration['versions'])):
+        raise ValueError('The shared page has no retained 1.4 context')
     configuration['latest'] = EDITION
     configuration['versions'][EDITION] = {'key': key, 'payload': relative(page, asset),
         'label': {'en': EDITION, 'zh': EDITION}, 'status': {'en': '', 'zh': ''}}
@@ -250,12 +282,26 @@ def edition_page_files(page, envelope, document, *, controllers=None):
     for src in configuration['scripts']:
         site_path = posixpath.normpath(posixpath.join(posixpath.dirname(page), src))
         scripts.append(relative(page, controllers[site_path]) if site_path in controllers else src)
+    assets = DisplayAssets(files)
+    templates = Path(__file__).with_name('templates')
     if page == 'index.html':
+        style_pattern = r'assets/versioned/mathematical-style\.[a-f0-9]{12}\.js'
+        if envelope['data'].get('local_mathematical_style_route_matrix') and any(
+                re.fullmatch(style_pattern, src) for src in scripts):
+            style = assets.add('assets/mathematical-style.js', (templates / 'mathematical-style.js').read_bytes())
+            scripts = [style if re.fullmatch(style_pattern, src) else src for src in scripts]
         name = 'reasoning-comparison.js'
         scripts = [src for src in scripts if not re.fullmatch(r'assets/versioned/reasoning-comparison\.[a-f0-9]{12}\.js', src)]
         if envelope['data'].get('reasoning_comparison') is not None:
-            source = Path(__file__).with_name('templates') / name
-            scripts.append(DisplayAssets(files).add('assets/' + name, source.read_bytes()))
+            if not any(re.fullmatch(r'assets/versioned/token-format\.[a-f0-9]{12}\.js', src) for src in scripts):
+                scripts.insert(0, assets.add('assets/token-format.js', (templates / 'token-format.js').read_bytes()))
+            scripts.append(assets.add('assets/' + name, (templates / name).read_bytes()))
+    elif any(peer.get('fixed_sample') is True for peer in (envelope['data'].get('model_detail') or {}).get('routes', ())):
+        route_controllers = ('mathematical-style', 'model-detail-summary')
+        scripts = [src for src in scripts if Path(src).name.split('.', 1)[0] not in route_controllers]
+        for name in route_controllers:
+            path = assets.add(f'assets/{name}.js', (templates / f'{name}.js').read_bytes())
+            scripts.append(relative(page, path))
     configuration['scripts'] = scripts
     files[page] = document[:matched.start(2)] + literal(configuration) + document[matched.end(2):]
     return files

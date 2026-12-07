@@ -44,7 +44,7 @@
 
  function prepareDetails(data,labels){
   const value=data.local_mathematical_style_details;
-  if(value?.schema!=='math-gauge.mathematical-style-details/v1'||value.edition!=='1.4.0'||
+  if(value?.schema!=='math-gauge.mathematical-style-details/v1'||!/^1\.4\.[01]$/.test(value.edition)||
    !Array.isArray(value.anchors)||value.anchors.length!==anchors.length||
    !anchors.every((id,index)=>value.anchors[index]===id&&typeof labels.get(id)==='string'&&labels.get(id))||
    !Array.isArray(value.models))return null;
@@ -58,12 +58,19 @@
 
  const pairKey=(a,b)=>a<b?a+'|'+b:b+'|'+a;
 
+ function routeCoverageLevel(pair,sample){
+  if(!pair||!Number.isInteger(pair.tasks)||!Number.isInteger(pair.goals)||
+   !(sample.tasks>0&&sample.goals>0)||pair.tasks*2<sample.tasks||pair.goals*2<sample.goals)
+   return 'insufficient';
+  return pair.tasks*4<sample.tasks*3||pair.goals*4<sample.goals*3?'limited':'adequate';
+ }
+
  function prepareMatrix(data,value,sample='proof'){
   const fixedSample=data.benchmark_version==='1.4.1'&&value?.edition==='1.4.1'&&
    value.schema==='math-gauge.mathematical-style-route-matrix/v2';
   const expected={proof:[[10,20],[12,24]],supporting:[[2,4]],overall:[[14,28]]};
   const dimensions=expected[sample].some(([tasks,goals])=>value?.tasks===tasks&&value.goals===goals);
-  if((!fixedSample&&(value?.schema!=='math-gauge.mathematical-style-route-matrix/v1'||value.edition!=='1.4.0'))||
+  if((!fixedSample&&(value?.schema!=='math-gauge.mathematical-style-route-matrix/v1'||!/^1\.4\.[01]$/.test(value.edition)))||
    !Array.isArray(value.models)||!value.models.every(id=>typeof id==='string'&&id)||
    !dimensions||!Array.isArray(value.pairs))return null;
   // Leaderboard settlement and route-review coverage can advance independently.
@@ -78,11 +85,13 @@
    if(left===right||!cohort.has(left)||!cohort.has(right)||pairs.has(key)||
     !Number.isInteger(row.tasks)||row.tasks<0||row.tasks>value.tasks||
     !Number.isInteger(row.goals)||row.goals<row.tasks||row.goals>value.goals)return null;
-   const enough=row.tasks*2>=value.tasks&&row.goals*2>=value.goals;
+   const coverage=routeCoverageLevel(row,value);
+   const enough=coverage!=='insufficient';
    const scaled=score=>Number.isInteger(score)&&score>=0&&score<=100&&score%10===0;
    if(fixedSample){
     if(!scaled(row.similarity)||(!row.goals&&row.similarity!==0))return null;
-    pairs.set(key,{models:row.models,tasks:row.tasks,goals:row.goals,estimate:100-row.similarity});
+    pairs.set(key,{models:row.models,tasks:row.tasks,goals:row.goals,coverage,
+     estimate:enough?100-row.similarity:null});
     continue;
    }
    if(enough?!scaled(row.estimate):row.estimate!==null)return null;
@@ -90,7 +99,8 @@
    pairs.set(key,row);
   }
   if(pairs.size!==cohort.size*(cohort.size-1)/2)return null;
-  return {models,pairs,tasks:value.tasks,goals:value.goals,settledCount:settled.length,fixedSample};
+  const pending=settled.filter(model=>!cohort.has(model.id));
+  return {models,pending,pairs,tasks:value.tasks,goals:value.goals,settledCount:settled.length,fixedSample};
  }
 
  const researchRelationships={
@@ -101,12 +111,18 @@
  function prepareResearchRoutes(data,matrix){
   const source=data.local_mathematical_style_research_routes;
   if(!['math-gauge.research-route-summary/v1','math-gauge.research-route-comparison/v1'].includes(source?.schema)||
-   source.edition!=='1.4.0'||source.study_trajectories!==1||source.human_review!=='pending'||
-   !Array.isArray(source.pairs)||source.pairs.length!==matrix.pairs.size)return null;
+   !/^1\.4\.[01]$/.test(source.edition)||source.study_trajectories!==1||source.human_review!=='pending'||
+   !Array.isArray(source.pairs))return null;
+  const unavailable=source.unavailable_models??[];
+  if(!Array.isArray(unavailable)||new Set(unavailable).size!==unavailable.length||
+   unavailable.some(id=>!matrix.models.some(model=>model.id===id)))return null;
+  const eligible=matrix.models.length-unavailable.length;
+  if(source.pairs.length!==eligible*(eligible-1)/2)return null;
 
   const pairs=new Map();
   for(const row of source.pairs){
-   if(!Array.isArray(row?.models)||row.models.length!==2||!Object.hasOwn(researchRelationships,row.relationship))return null;
+   if(!Array.isArray(row?.models)||row.models.length!==2||row.models.some(id=>unavailable.includes(id))||
+    !Object.hasOwn(researchRelationships,row.relationship))return null;
    const key=pairKey(...row.models);
    if(!matrix.pairs.has(key)||pairs.has(key))return null;
    pairs.set(key,row.relationship);
@@ -116,7 +132,7 @@
 
  function prepareActionRoles(data,labels){
   const value=data.local_mathematical_style_actions,axes=Object.keys(actionAxes);
-  if(value?.schema!=='math-gauge.mathematical-style-actions/v1'||value.edition!=='1.4.0'||
+  if(value?.schema!=='math-gauge.mathematical-style-actions/v1'||!/^1\.4\.[01]$/.test(value.edition)||
    value.axis_order?.join('|')!==axes.join('|')||value.planned!==10||
    !Object.keys(cohorts).every(cohort=>value.cohorts?.[cohort]===5)||!Array.isArray(value.models))return null;
   const rows=new Map();
@@ -142,7 +158,7 @@
 
  function prepareCombinedRoles(data,labels,actions){
   const source=data.local_mathematical_style_combined,axes=Object.keys(directions);
-  if(!actions||source?.schema!=='math-gauge.mathematical-style-combined/v1'||source.edition!=='1.4.0'||
+  if(!actions||source?.schema!=='math-gauge.mathematical-style-combined/v1'||!/^1\.4\.[01]$/.test(source.edition)||
    source.axis_order?.join('|')!==axes.join('|')||source.proof_tasks!==actions.planned||
    source.research_trajectories!==1||!Array.isArray(source.models))return null;
   const rows=new Map();
@@ -159,13 +175,23 @@
    }
    rows.set(row.id,row);
   }
-  if([...actions.rows.keys()].some(id=>!rows.has(id)))return null;
   return rows.size?{rows}:null;
+ }
+
+ function prepareRouteMatrix(data){
+  if(!/^1\.4\.[01]$/.test(data?.benchmark_version)||!Array.isArray(data.models))return null;
+  const matrix=prepareMatrix(data,data.local_mathematical_style_route_matrix);
+  if(!matrix)return null;
+  matrix.research=prepareResearchRoutes(data,matrix);
+  matrix.supporting=prepareMatrix(data,data.local_supporting_research_route_matrix,'supporting');
+  matrix.overall=prepareMatrix(data,data.local_overall_route_matrix,'overall');
+  if(matrix.overall)matrix.overall.research=matrix.research;
+  return matrix;
  }
 
  function prepare(data){
   const value=data?.local_mathematical_style;
-  if(data?.benchmark_version!=='1.4.0'||value?.edition!=='1.4.0'||value.schema!=='math-gauge.mathematical-style/v1'||
+  if(!/^1\.4\.[01]$/.test(data?.benchmark_version)||!/^1\.4\.[01]$/.test(value?.edition)||value.schema!=='math-gauge.mathematical-style/v1'||
    !Object.keys(cohorts).every(id=>value.cohorts?.[id]===5)||!Array.isArray(value.models)||!Array.isArray(data.models))return null;
   const labels=new Map(data.models.map(model=>[model.id,model.label]));
   const reference=labels.get(value.reference_model_id);
@@ -176,13 +202,7 @@
    rows.set(row.id,row);
   }
   const details=prepareDetails(data,labels);
-  const matrix=prepareMatrix(data,data.local_mathematical_style_route_matrix);
-  if(matrix){
-   matrix.research=prepareResearchRoutes(data,matrix);
-   matrix.supporting=prepareMatrix(data,data.local_supporting_research_route_matrix,'supporting');
-   matrix.overall=prepareMatrix(data,data.local_overall_route_matrix,'overall');
-   if(matrix.overall)matrix.overall.research=matrix.research;
-  }
+  const matrix=prepareRouteMatrix(data);
   const actions=prepareActionRoles(data,labels);
   const combined=prepareCombinedRoles(data,labels,actions);
   return {reference,referenceId:value.reference_model_id,rows,cohorts:value.cohorts,details,matrix,actions,combined};
@@ -449,7 +469,7 @@
  const observedOnly=pair=>pair.estimate===null&&pair.observed_estimate!==undefined;
 
  function routeLabel(matrix,difference,t,observed=false){
-  if(difference===null)return t(['无估计','No estimate']);
+  if(difference===null)return matrix.fixedSample?missing:t(['无估计','No estimate']);
   return matrix.fixedSample?String((100-difference)/10):'≈'+difference+(observed?'*':'');
  }
 
@@ -464,6 +484,36 @@
   return {background:similarityColors[level],color:level>=6?'#fff':'#0d1628'};
  }
 
+ function markRouteCoverage(element,level){
+  element.dataset.routeCoverage=level;
+  if(level==='limited')element.style.backgroundImage=
+   'repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, currentColor 23%, transparent) 5px 6px)';
+ }
+
+ function routeCoverageLegend(t,node){
+  const legend=node('div',undefined,'mp-coverage-note mp-route-coverage-legend');
+  Object.assign(legend.style,{display:'flex',alignItems:'center',flexWrap:'wrap',gap:'4px 12px'});
+  legend.append(node('span',t(['可比较题和目标的覆盖率取较低者','Coverage uses the lower share of comparable tasks and goals'])));
+  for(const [level,labels] of [
+   ['limited',['50% 至不足 75%','50% to below 75%']],
+   ['insufficient',['低于 50%，未评','Below 50%, unrated']],
+  ]){
+   const item=node('span'),swatch=node('span',level==='insufficient'?missing:undefined);
+   Object.assign(item.style,{display:'inline-flex',alignItems:'center',gap:'5px',whiteSpace:'nowrap'});
+   Object.assign(swatch.style,{display:'grid',placeItems:'center',width:'21px',height:'13px',
+    borderRadius:'3px',backgroundColor:level==='limited'?'#dbe8ff':'var(--line,#e1e7f0)',color:'var(--ink,#182135)'});
+   swatch.setAttribute('aria-hidden','true');
+   markRouteCoverage(swatch,level);
+   item.append(swatch,t(labels));legend.append(item);
+  }
+  return legend;
+ }
+
+ const unratedRoutesNote=(count,t)=>t([
+  `${count} 个模型覆盖不足，未评。`,
+  `Insufficient coverage for ${count} ${count===1?'model':'models'}. These comparisons are unrated.`
+ ]);
+
  function evidenceLabel(matrix,left,right,pair,t){
   const coverage=t([
    '共同可对照 '+pair.tasks+'/'+matrix.tasks+' 题 · '+pair.goals+'/'+matrix.goals+' 个目标',
@@ -471,7 +521,8 @@
   ]);
   const value=routeEstimate(pair);
   const estimate=routeLabel(matrix,value,t)+(matrix.fixedSample&&value!==null?'/10':'');
-  const reading=value===null?estimate:observedOnly(pair)?
+  const reading=matrix.fixedSample&&pair.coverage==='insufficient'?t(['覆盖不足，未评','Insufficient coverage, unrated']):
+   value===null?estimate:observedOnly(pair)?
    t(['样本内差异 ','Observed difference '])+estimate:
    t(matrix.fixedSample?['相似度 ','Similarity ']:['差异 ','Difference '])+estimate;
   const relationship=matrix.research?.pairs.get(pairKey(left.id,right.id));
@@ -625,6 +676,7 @@
      button.setAttribute('aria-label',detail);
      Object.assign(button.style,{display:'block',width:'100%',height:'25px',minHeight:'25px',padding:'0',border:'0',
       borderRadius:'4px',fontSize:matrix.fixedSample?'11px':'9px',fontVariantNumeric:'tabular-nums',...similarityTone(value)});
+     if(matrix.fixedSample)markRouteCoverage(button,pair.coverage);
      if(observed)button.style.border='1px dashed currentColor';
      buttons.set(key,{button,summary:detail,left:left.id,right:right.id,leftModel:left,rightModel:right});
      button.addEventListener('pointerenter',()=>{hovered=key;showSelection()});
@@ -647,7 +699,9 @@
   wrap.setAttribute('role','region');
   wrap.setAttribute('aria-label',title);
   wrap.append(table);
-  block.append(legend,summary,wrap);
+  block.append(legend);
+  if(matrix.fixedSample)block.append(routeCoverageLegend(t,node));
+  block.append(summary,wrap);
   return block;
  }
 
@@ -672,13 +726,14 @@
   label.append(picker);
   head.append(heading,label);
 
-  const note=node('p',t(matrix.fixedSample?[
+  const noteText=t(matrix.fixedSample?[
    '按相似度从高到低分组。点模型查看参与计算的题目和目标。',
    'Groups are ordered by similarity. Select a model to see comparable task and goal counts.'
   ]:[
    '差异从小到大分档。* 表示按共同样本估计，单列展示。点模型查看题目和目标覆盖。',
    'Groups run from similar to different. * marks a separate estimate based on the shared observations. Select a model to see task and goal coverage.'
-  ]),'mp-coverage-note');
+  ]);
+  const note=node('p',noteText,'mp-coverage-note');
   const list=node('ul');
   Object.assign(list.style,{listStyle:'none',margin:'8px 0 12px',padding:'0'});
   list.setAttribute('aria-label',t(matrix.fixedSample?['与基准的相似度分组','Similarity to the reference']:
@@ -689,13 +744,16 @@
 
   function showReference(){
    const base=byId.get(state.routeReference),byEstimate=new Map(),peerButtons=new Map();
+   let unrated=0;
    for(const peer of matrix.models){
     if(peer.id===base.id)continue;
     const pair=matrix.pairs.get(pairKey(base.id,peer.id));
+    if(matrix.fixedSample&&pair.coverage==='insufficient'){unrated++;continue}
     const value=routeEstimate(pair),observed=observedOnly(pair),key=String(value)+(observed?'*':'');
     if(!byEstimate.has(key))byEstimate.set(key,{value,observed,peers:[]});
     byEstimate.get(key).peers.push({peer,pair});
    }
+   note.textContent=[byEstimate.size?noteText:'',unrated?unratedRoutesNote(unrated,t):''].filter(Boolean).join(' ');
    const bands=[...byEstimate.values()].sort((left,right)=>{
     if(left.value===null)return 1;
     if(right.value===null)return -1;
@@ -725,7 +783,10 @@
      button.type='button';
      button.setAttribute('data-route-peer',peer.id);
      Object.assign(button.style,{maxWidth:'100%',whiteSpace:'normal',overflowWrap:'anywhere',textAlign:'left'});
-     peerButtons.set(peer.id,{button,peer,detail:evidenceLabel(matrix,base,peer,pair,t)});
+     const detail=evidenceLabel(matrix,base,peer,pair,t);
+     if(matrix.fixedSample)markRouteCoverage(button,pair.coverage);
+     button.title=detail;
+     peerButtons.set(peer.id,{button,peer,detail});
      button.addEventListener('click',()=>{state.routePeer=state.routePeer===peer.id?null:peer.id;showPeer()});
      group.append(button);
     }
@@ -773,11 +834,13 @@
   return {id,label:title,panel,render(lang,modelVisible=()=>true,selectedCount){
    const samplesByOrder=Object.fromEntries(Object.entries(samples).map(([name,value])=>{
     const models=value.models.filter(model=>modelVisible(model.id));
-    const matrix={...value,models,settledCount:selectedCount??value.settledCount};
+    const pending=value.pending.filter(model=>modelVisible(model.id));
+    const matrix={...value,models,pending,settledCount:selectedCount??value.settledCount};
     return [name,{matrix,standings:{...matrix,models:[...models].sort((a,b)=>compareScores(a,b,'strict'))},
      release:releaseOrder(models),state:states[name]}];
    }));
-   const key=JSON.stringify([lang,selectedCount,Object.values(samplesByOrder).map(({matrix})=>matrix.models.map(model=>model.id))]);
+   const key=JSON.stringify([lang,selectedCount,Object.values(samplesByOrder).map(({matrix})=>
+    [matrix.models.map(model=>model.id),matrix.pending.map(model=>model.id)])]);
    if(key===renderKey)return;
    renderKey=key;
    const t=pair=>pair[lang==='en'?1:0];
@@ -833,6 +896,10 @@
     if(matrix.models.length<matrix.settledCount)note.textContent+=' '+t([
      `路线对照已覆盖所选配置中的 ${matrix.models.length}/${matrix.settledCount} 个。`,
      `Route comparisons cover ${matrix.models.length}/${matrix.settledCount} selected configurations.`
+    ]);
+    if(matrix.pending.length)note.textContent+=' '+t([
+     matrix.pending.map(model=>model.label).join('、')+' 的路线相似度待评。',
+     'Route review pending for '+matrix.pending.map(model=>model.label).join(', ')+'.'
     ]);
     renderOrder();
     reference.replaceChildren(standings.models.length>1?renderRouteComparison(standings,t,node,state):
@@ -925,8 +992,7 @@
     return parts.join(' · ');
    },
    legend(model,lang){
-    if(!rows.has(model.id))return combined?(lang==='en'?'Proof evidence incomplete':'共同证明证据未齐'):
-     (lang==='en'?'Style review pending':'风格待细审');
+    if(!rows.has(model.id))return lang==='en'?'Style review pending':'风格待细审';
     const observed=rows.get(model.id).observed??planned;
     if(observed<planned)return observed+'/'+planned+(lang==='en'?' finals reviewed':' 份终稿已评');
     if(combined&&axes.every(({id})=>metrics[model.id][id].exact!==null))
@@ -948,10 +1014,14 @@
   head.append(header);
   for(const model of models){
    const observed=actions.rows.get(model.id);
-   if(!observed)continue;
    const row=node('tr'),name=node('th',model.label);name.scope='row';
    row.dataset.styleProofModel=model.id;
-   row.append(name,...levels.map(([level])=>node('td',observed.expression[level]+'/'+actions.planned)));
+   row.append(name);
+   if(observed)row.append(...levels.map(([level])=>node('td',observed.expression[level]+'/'+actions.planned)));
+   else{
+    const pending=node('td',t(['待评审','Review pending']));
+    pending.colSpan=levels.length;row.append(pending);
+   }
    body.append(row);
   }
   table.append(caption,head,body);
@@ -1050,5 +1120,6 @@
   }else host.replaceChildren(explorationSection,routeSection,complementSection,expressionSection);
  }
 
- return {label,description,overviewEntry,prepare,render,createRouteProject,createProofStyle,renderProofExpression,similarityTone};
+ return {label,description,overviewEntry,prepare,prepareRouteMatrix,render,createRouteProject,createProofStyle,renderProofExpression,
+  similarityTone,routeCoverageLevel,markRouteCoverage,routeCoverageLegend,unratedRoutesNote};
 });

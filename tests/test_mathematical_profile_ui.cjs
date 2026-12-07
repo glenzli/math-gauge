@@ -135,7 +135,10 @@ test('presets and all-model multiselect preserve URL context and retain checkbox
  assert.ok(originalCheckboxes.every(checkbox=>nodesBelow(f.el('choices')).includes(checkbox)));
  const url=new URL(f.win.location.href);assert.equal(url.searchParams.get('edition'),'1.1.0');assert.equal(url.searchParams.get('score'),'capability');
  assert.equal(url.searchParams.get('sort-research'),'strict');assert.equal(url.searchParams.get('lang'),'zh');assert.equal(url.hash,'#mathematical-profile');
- presets.find(button=>button.dataset.profilePreset==='brands').fire('click');assert.equal(f.controller.selected().length,5);
+ presets.find(button=>button.dataset.profilePreset==='brands').fire('click');
+ const leaders=['astra-6-max','claude-opus-5.5-max','gemini-4-carbon-medium','kimi-3.1-pro-max','deepseek-v4.1-flash-1017','glm-5.3-max'];
+ assert.deepEqual(f.controller.selected(),leaders);
+ assert.equal(f.win.location.searchParams.get('profile-models'),leaders.join(','));
  picker.fire('click');
  assert.equal(f.el('choices').hidden,true);
  assert.equal(picker.getAttribute('aria-expanded'),'false');
@@ -275,6 +278,71 @@ function revisionFixture(){
  data.mathematical_profile_revision=profile;
  return data;
 }
+
+test('rank trajectories use the shared selection, leave gaps and preserve tied and known zero scores',()=>{
+ const data=revisionFixture();
+ data.benchmark_version='1.4.1';data.ui_base_edition='1.3.0';
+ const profiles=data.mathematical_profile_revision.models;
+ for(const [index,value] of [[0,71.24],[1,71.21],[2,0]]){
+  Object.assign(profiles[index].metrics.proof,{exact:value,confirmed:value,lower:value,upper:value});
+ }
+ Object.assign(profiles[0].metrics.fidelity,{exact:null,lower:20,upper:90});
+ const f=fixture(data,'?edition=1.4.1&profile-view=paths&profile-models='+ids.slice(0,3).join(','));
+ const all=()=>nodesBelow(f.el(''));
+ const view=name=>all().find(node=>node.dataset.profilePane===name);
+ const selectView=name=>all().find(node=>node.dataset.profileView===name).fire('click');
+ const series=id=>nodesBelow(view('paths')).find(node=>node.getAttribute('data-profile-model')===id);
+ const curve=id=>nodesBelow(series(id)).find(node=>node.getAttribute('class')==='mp-model-line');
+ const points=axis=>nodesBelow(view('paths')).filter(node=>node.getAttribute('data-profile-path-axis')===axis);
+ const point=(id,axis)=>points(axis).find(node=>node.getAttribute('data-profile-path-models').split(' ').includes(id));
+ assert.equal(view('paths').hidden,false);
+ assert.ok(nodesBelow(view('paths')).includes(f.el('picker')));
+ assert.deepEqual(ids.slice(0,3).map(id=>point(id,'proof').getAttribute('data-profile-path-rank')),['1','1','3']);
+ assert.equal(points('proof').length,2,'the tie shares one labeled node');
+ const tie=point(ids[0],'proof');
+ assert.equal(point(ids[1],'proof'),tie);
+ const disk=tie.children.find(node=>node.tagName==='circle');
+ const origin='M'+disk.getAttribute('cx')+' '+disk.getAttribute('cy');
+ for(const id of ids.slice(0,2))assert.ok(curve(id).getAttribute('d').startsWith(origin+' '));
+ assert.equal(tie.children.find(node=>node.tagName==='text').textContent,'1');
+ const tieTip=tie.children.find(node=>node.tagName==='title').textContent;
+ for(const id of ids.slice(0,2))assert.ok(tieTip.includes('Model '+id+' · 71.2 / 100'));
+ assert.match(nodesBelow(point(ids[2],'proof')).find(node=>node.tagName==='title').textContent,/0\.0 \/ 100/);
+ assert.equal(point(ids[0],'fidelity'),undefined);
+ assert.equal(curve(ids[0]).getAttribute('d').match(/M/g).length,2,'the missing axis separates two stretches of the trajectory');
+ series(ids[0]).fire('click');
+ assert.equal(series(ids[0]).getAttribute('data-focused'),'true');
+ assert.equal(series(ids[1]).getAttribute('data-muted'),'true');
+ assert.equal(tie.getAttribute('data-focused'),'true');
+ assert.equal(point(ids[2],'proof').getAttribute('data-muted'),'true');
+ selectView('radar');
+ assert.ok(nodesBelow(view('radar')).includes(f.el('picker')));
+ assert.equal(f.series()[0].getAttribute('data-focused'),'true');
+ selectView('paths');
+ f.controller.setSelection([ids[1],ids[2]]);
+ assert.equal(point(ids[2],'proof').getAttribute('data-profile-path-rank'),'2');
+ f.win.location.searchParams.set('lang','en');f.win.fire('mg:updated');
+ assert.equal(all().find(node=>node.dataset.profileView==='paths').textContent,'Rank trajectories');
+ assert.deepEqual(f.controller.selected(),ids.slice(1,3));
+});
+
+test('route similarity remains selectable even when the style project cannot mount',()=>{
+ const data=revisionFixture();
+ data.benchmark_version='1.4.1';data.ui_base_edition='1.3.0';
+ const f=fixture(data,'?edition=1.4.1&profile-models='+ids[0]);
+ const panel=f.win.document.createElement('div');panel.id='route-differences';
+ const seen=[];
+ const comparison={id:panel.id,panel,label:['路线相似度','Route similarity'],render:lang=>seen.push(lang)};
+ assert.equal(f.controller.registerProject({id:'exploration',maximum:100,metrics:{},comparison}),true);
+ const tabs=nodesBelow(f.el('')).filter(node=>node.dataset.profileProject);
+ assert.deepEqual(tabs.map(node=>node.dataset.profileProject),['overview','route-differences']);
+ tabs[1].fire('click');
+ assert.equal(panel.hidden,false);
+ assert.deepEqual(seen,['zh']);
+ tabs[0].fire('click');
+ assert.equal(panel.hidden,true);
+ assert.deepEqual(f.controller.selected(),[ids[0]]);
+});
 
 test('edition1.2 switches between all reviewed first answers and only adopted continuation profiles',()=>{
  const data=revisionFixture(),f=fixture(data,'?edition=1.2.0&lang=zh&score=partial#mathematical-profile');
