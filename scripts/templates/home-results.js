@@ -367,12 +367,13 @@
   const models=new Map(visibleModels().map(model=>[model.id,model]));
   const rates=submissionBoard.models.filter(row=>models.has(row.model_id))
    .sort((a,b)=>b.lower-a.lower||b.upper-a.upper||compareModelOrder(models.get(a.model_id),models.get(b.model_id)));
+  const leadingRate=rates[0]?.lower;
   const rateFormat=new Intl.NumberFormat(en?'en':'zh-CN',{style:'percent',maximumFractionDigits:2});
   const percent=value=>rateFormat.format(value/100);
   const list=node('ul',null,'first-submission-rows');list.setAttribute('role','list');
   for(const rate of rates){
    const model=models.get(rate.model_id),item=node('li',null,'first-submission-columns first-submission-row');
-   if(rate===rates[0])item.classList.add('rank-leader');
+   if(rate.lower===leadingRate)item.classList.add('rank-leader');
    MG.markDelivery(item,model.id);
    item.style.setProperty('--model-color',model.theme.color);
    const {link}=modelIdentity(model);

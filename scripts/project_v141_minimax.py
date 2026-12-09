@@ -148,12 +148,14 @@ def active_seconds(invocation):
     return max(0, (finish - start).total_seconds())
 
 
-def clocks(usage, revised, slots, timing):
+def clocks(usage, revised, slots, timing, *, formal_timing=None):
     fixed = [f"{row['id']}:A1" for row in timing['cases']]
     directed = fixed + [f'{name}:A1' for name in SHORT_AND_LONG] + ['MG-C003:A1']
     opened = [f'{name}:A1' for name in OPEN_PROOFS] + ['MG-MT001:R1']
     check((len(directed), len(opened)) == (timing['sample_counts']['directed'], timing['sample_counts']['open']),
           'The matched 1.4.1 timing set changed')
+    formal_timing = formal_timing or {}
+    check(formal_timing.keys() <= set(directed), 'Recovered formal timings must belong to directed samples')
     notes = {row['case']: row['timing'] for row in revised['phases']}
     results, anchor = {}, None
     for view in ('adopted', 'with_retries'):
@@ -164,7 +166,7 @@ def clocks(usage, revised, slots, timing):
                 elapsed[request['case']].append(active_seconds(request))
         for sid, n in notes.items():
             if sid in directed:
-                elapsed[sid].append(n['recorded_formal_runner_elapsed_seconds'])
+                elapsed[sid].append(formal_timing.get(sid, n['recorded_formal_runner_elapsed_seconds']))
                 elapsed[sid].append(n['recorded_collection_runner_elapsed_seconds'] or 0)
 
         def duration(sid):
@@ -185,6 +187,34 @@ def clocks(usage, revised, slots, timing):
     return results, anchor
 
 
+def read_neutral_formal_timing(directory, usage, usage_digest):
+    raw = (directory / 'admission.json').read_bytes()
+    record = json.loads(raw)
+    check(record['schema'] == 'math-gauge.mm4-neutral-formal-timing/v1'
+          and record['edition'] == edition.EDITION and record['model_id'] == MODEL_ID
+          and record['neutral_usage_sha256'] == usage_digest
+          and record['basis'] == 'verified_runner_timeout_at_recorded_deadline'
+          and record['archive_sha256'] == digest((directory / 'timing-return.zip').read_bytes()),
+          'The timing supplement does not bind the selected neutral usage and return archive')
+    phases = {row['task_id']: row for row in usage['phases']}
+    seconds = {}
+    for row in record['samples']:
+        phase = phases.get(row['task_id'])
+        sid = row['case']
+        check(phase is not None and phase['case'] == sid and sid not in seconds
+              and phase['timing']['recorded_formal_runner_elapsed_seconds'] is None,
+              'A timing supplement may only fill one missing formal clock per selected case')
+        clock = row['clock']
+        check(clock['status'] == 'timeout' and clock['native_stop_reason'] is None
+              and datetime.fromisoformat(clock['ended_utc']) >= datetime.fromisoformat(clock['deadline_utc']),
+              'The recovered clock requires an observed timeout at the recorded deadline')
+        elapsed = active_seconds(clock)
+        check(elapsed > 0, 'A recovered formal clock must have a positive elapsed interval')
+        seconds[sid] = elapsed
+    check(seconds, 'No formal clocks recovered from the timing supplement')
+    return seconds, digest(raw)
+
+
 def update_row(rows, key, entry):
     for index, row in enumerate(rows):
         if row[key] == entry[key]:
@@ -193,10 +223,10 @@ def update_row(rows, key, entry):
     rows.append(entry)
 
 
-def resource_projection(home, first_usage, neutral_usage, slots, scores, delivery):
+def resource_projection(home, first_usage, neutral_usage, slots, scores, delivery, *, formal_timing=None):
     cost_panel = home['supplemental']['cost-reference-data']
     time_panel = home['supplemental']['timing-reference-data']
-    time_variants, c003 = clocks(first_usage, neutral_usage, slots, time_panel)
+    time_variants, c003 = clocks(first_usage, neutral_usage, slots, time_panel, formal_timing=formal_timing)
     extra = neutral_usage['views']['returned_series']
     variants = {}
     for view in ('adopted', 'with_retries'):
@@ -230,7 +260,8 @@ def resource_projection(home, first_usage, neutral_usage, slots, scores, deliver
     cost_row = dict(model_id=MODEL_ID, label=LABEL, logo=LOGO, theme=THEME, **chosen['total']['cost'],
         presentation_eligibility=dict(ranked=True, status='listed'), record_id='20261206',
         pricing_basis='standard_api_reference',
-        answer_delivery=dict(active_final=delivery['active_final'], planned=50, complete=True),
+        answer_delivery=dict(active_final=delivery['active_final'], planned=delivery['planned'],
+                             complete=delivery['active_final'] == delivery['planned']),
         seconds=chosen['total']['timing']['complete_mean_seconds'],
         cost_breakdown={scope: chosen[scope]['cost'] for scope in ('directed', 'open')},
         time_breakdown={scope: {'seconds': chosen[scope]['timing']['complete_mean_seconds']}
@@ -428,7 +459,7 @@ def deliverables(site, source):
     return files, data['models'], model, cost_timing
 
 
-def recovery_deliverables(site, source, recovery):
+def recovery_deliverables(site, source, recovery, formal_timing_source=None):
     """Replace the selected MiniMax revision using the authorized recovery review."""
     decision_path = recovery / 'decision.json'
     decision = edition.read(decision_path)
@@ -449,6 +480,11 @@ def recovery_deliverables(site, source, recovery):
         decision['previous_review_sha256'], decision['previous_usage_sha256'])
     check((evidence['neutral_review'], evidence['neutral_usage']) == expected,
           'The recovery does not follow from the selected MiniMax record')
+    usage = edition.read(usage_path)
+    formal_timing, timing_digest = ({}, None) if formal_timing_source is None else read_neutral_formal_timing(
+        formal_timing_source, usage, decision['usage_sha256'])
+    check(evidence.get('neutral_formal_timing') in (None, timing_digest),
+          'Reprojection requires the selected formal timing supplement')
 
     home = edition.read(site / HOME)
     data = home['data']
@@ -477,8 +513,8 @@ def recovery_deliverables(site, source, recovery):
 
     slots = {row['slot_id']: row for row in edition.read(source / 'intake/selection.json')['slots']}
     source_rows = {row['slot_id']: row for row in first['slots']}
-    billing, timings = resource_projection(home, edition.read(first_usage_path), edition.read(usage_path),
-                                           slots, source_rows, delivery)
+    billing, timings = resource_projection(home, edition.read(first_usage_path), usage,
+                                           slots, source_rows, delivery, formal_timing=formal_timing)
     cost = home['supplemental']['cost-reference-data']
     refresh_cost_scores(cost, data['models'])
     page = f'models/{MODEL_ID}/index.html'
@@ -511,6 +547,8 @@ def recovery_deliverables(site, source, recovery):
                         recovery_decision=decision_digest)
         adoption['selection_sha256'] = digest(edition.literal({
             'previous': adoption['selection_sha256'], 'model_id': MODEL_ID, 'amendment': entry}))
+    if timing_digest is not None:
+        evidence['neutral_formal_timing'] = timing_digest
     files[adoption_path] = json_asset(adoption)
     files[MANIFEST] = json.dumps(sorted(set(edition.read(site / MANIFEST)) | files.keys()), ensure_ascii=False, indent=2) + '\n'
     return files, data['models'], model, timings
@@ -521,13 +559,15 @@ def main():
     p.add_argument('--site', type=Path, default=ROOT / 'site')
     p.add_argument('--evidence', type=Path, required=True)
     p.add_argument('--recovery', type=Path, help='Privately authorized neutral recovery evidence for an existing MiniMax row')
+    p.add_argument('--formal-timing', type=Path, help='Verified private formal timing supplement for the selected neutral returns')
     p.add_argument('--out', type=Path, required=True)
     args = p.parse_args()
     check(not args.out.exists(), 'Choose a fresh temporary staging directory')
+    check(args.formal_timing is None or args.recovery is not None, 'Formal timing requires the selected neutral recovery')
     if args.recovery is None:
         files, models, model, resources = deliverables(args.site, args.evidence)
     else:
-        files, models, model, resources = recovery_deliverables(args.site, args.evidence, args.recovery)
+        files, models, model, resources = recovery_deliverables(args.site, args.evidence, args.recovery, args.formal_timing)
     edition.install(files, args.out)
     print(json.dumps({'cohort': len(models), 'ranking_values': model['ranking_values'],
                       'usage': resources['total']['usage'], 'cost': resources['total']['cost'],

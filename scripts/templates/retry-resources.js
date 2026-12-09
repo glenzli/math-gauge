@@ -17,7 +17,10 @@
  function timePatch(row,key,view){
   const before=key==='total'?row.seconds:row.time_breakdown?.[key]?.seconds;
   const timing=view[key].timing;
-  return {seconds:before==null?null:timing.mean_seconds,complete:timing.complete_mean_seconds!=null};
+  const {timed,planned}=timing;
+  const partialSample=timed>0&&timed<planned;
+  return {seconds:before!=null||partialSample?timing.mean_seconds:null,
+   complete:timing.complete_mean_seconds!=null,timed,planned};
  }
  function cost(row,include=enabled()){
   const view=variant(row.model_id,include);

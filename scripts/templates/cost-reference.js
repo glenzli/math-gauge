@@ -225,6 +225,8 @@
   scope:['默认每题计采用作答。开启含重试后，定向题最多加计一次前次有效作答。开放题采用作答和该次规则内收卷合计。','Each task uses its adopted attempt by default. The retry view adds at most one preceding effective attempt per directed task. Open tasks use their adopted attempt and its eligible collection.'],
   retryAdopted:['采用作答','Adopted attempts'],
   retryIncluded:['含重试','Including retries'],
+  timedSampleCount:['计时覆盖 {count}','{count} samples timed'],
+  partialSampleNote:['标注样本数的点显示有计时样本的均值。','Points with a sample count show the mean of recorded samples.'],
   retryKey:['虚线：重试增量','Dashed: retry increment'],
   tokenRecordedTotal:['按已记录用量近似。','Approximate, from recorded usage.'],
   recordedCostNote:['部分用量回执缺失，参考成本按已记录用量折算。','Some usage receipts are missing. Reference costs use recorded usage.']
@@ -251,6 +253,11 @@
  const costResource=(m,key)=>key==='total'?m:m.cost_breakdown?.[key];
  const timeResource=(m,key)=>key==='total'?m:m.time_breakdown?.[key];
  const timeValue=(m,key)=>timeResource(m,key)?.seconds??null;
+ const timeCoverage=(m,key)=>{
+  const time=timeResource(m,key);
+  return time?.seconds!=null&&time.timed>0&&time.timed<time.planned?time.timed+'/'+time.planned:'';
+ };
+ const timingCoverageLabel=count=>t('timedSampleCount').replace('{count}',count);
  const tokenResource=(m,key=scope)=>viewUsage?.[m.model_id]?.[key];
  function usageFootnote(model,key='total'){
   if(sharedReceiptNote){
@@ -598,10 +605,13 @@
     axis==='cost'&&(retries||!compactCosts||priced.status!=='estimated')?priced.status:'observed';
    const {active_final,confirmed_normal,unknown,planned}=m.answer_delivery;
    const reported=active_final??(confirmed_normal!=null&&unknown>0?'≥'+confirmed_normal:'—');
-   const complete=m.answer_delivery.complete===true,delivery=t('normalSubmissions')+' '+reported+'/'+(planned??39);
+   const expected=planned??39,complete=active_final===expected;
+   const delivery=t('normalSubmissions')+' '+reported+'/'+expected;
+   const coverage=axis==='time'?timeCoverage(m,scope):'';
    if(axis==='cost'&&!compactCosts&&priced.estimate_range_usd)pointLayer.append(svg('line',{x1:x(priced.estimate_range_usd[0]),y1:cy,x2:x(priced.estimate_range_usd[1]),y2:cy,class:'cost-error-bar',stroke:brand(m)}));
    const resourceText=axis==='tokens'?tokenText(m)+' '+t('tokenUnit'):
-    axis==='cost'?costText(priced):timeText(m,scope)+' '+t('minutes');
+    axis==='cost'?costText(priced):timeText(m,scope)+' '+t('minutes')+
+     (coverage?' · '+timingCoverageLabel(coverage):'');
    const pointClass=retries&&resourceStatus==='estimated'?'cost-model-point':'cost-model-point '+resourceStatus;
    const p=svg('circle',{cx,cy,r,class:pointClass,
     fill:complete?brand(m):'#fff',stroke:brand(m),tabindex:0,role:'button','data-cost-point':m.model_id,
@@ -610,7 +620,7 @@
    const receipt=axis!=='time'&&sharedReceiptNote?usageFootnote(m,scope):null;
    const summary=retries?.describe(resource(m,false),resource(m),
     axis==='tokens'?tokenLabel:axis==='time'?v=>(v/60).toFixed(1)+' '+t('minutes'):money,
-    axis!=='cost'&&resourceStatus!=='observed'&&!receipt);
+    axis!=='cost'&&resourceStatus!=='observed'&&!receipt&&!coverage);
    if(summary)p.setAttribute('aria-description',summary);
    if(receipt)p.setAttribute('aria-describedby',receipt.id);
    if(frontier.has(m.model_id))p.setAttribute('stroke-width','3');
@@ -622,6 +632,7 @@
    const qualifier=m.label.match(/ \([^()]+\)$/);
    text.textContent=qualifier?m.label.slice(0,qualifier.index):m.label;
    if(qualifier)text.append(svg('tspan',{class:'cost-label-qualifier'},qualifier[0]));
+   if(coverage)text.append(svg('tspan',{class:'cost-label-qualifier'},' · '+coverage));
    text.style.fontSize=fontSize+'px';
    text.style.setProperty('--cost-model-ink',m.theme.ink||brand(m));
    labelLayer.append(text);
@@ -657,10 +668,12 @@
    const state=states.get(id),m=state.m,score=({capability:'MC',partial:'RMC',strict:'SMC'})[mode]+' '+scoreText(m);
    const priced=costResource(m,scope);
    const timingName=currentGroups?t(timeLabels[scope])+' / '+t('minutes'):t('timeLabel');
+   const coverage=timeCoverage(m,scope);
    const note=referenceCostNote(m,compactCosts);
    tooltip.textContent=axis==='tokens'?[m.label,state.delivery,tokenDetails(m),score].join('\n'):
     m.label+'\n'+state.delivery+'\n'+t(costLabels[scope])+' '+costText(priced)+'\n'+score+
-    (timeValue(m,scope)==null?'':'\n'+timingName+' '+timeText(m,scope))+
+    (timeValue(m,scope)==null?'':'\n'+timingName+' '+timeText(m,scope)+
+     (coverage?' · '+timingCoverageLabel(coverage):''))+
     (!compactCosts&&priced?.estimate_range_usd?'\n'+t('range')+' '+priced.estimate_range_usd.map(money).join('–'):
      priced?.status==='partial'&&!priced.display_recorded_total?'\n'+t('lowerBound'):'')+
     (note?.text?.[lang]&&!(retries&&note.marker==='²')?'\n'+note.marker+' '+note.text[lang]:'');
@@ -700,7 +713,9 @@
   const table=document.getElementById('cost-plot-table');table.replaceChildren();
   [...rows].sort(modelOrder).forEach(m=>{
    const tr=document.createElement('tr'),name=node('th');name.scope='row';name.append(link(m));tr.append(name);
-   for(const text of [axis==='tokens'?tokenText(m):costText(costResource(m,scope)),scoreText(m),timeText(m,scope)])tr.append(node('td',text,'numeric'));
+   const coverage=timeCoverage(m,scope);
+   const time=timeText(m,scope)+(coverage?' · '+coverage:'');
+   for(const text of [axis==='tokens'?tokenText(m):costText(costResource(m,scope)),scoreText(m),time])tr.append(node('td',text,'numeric'));
    const cell=node('td'),pin=node('button',t(selected.has(m.model_id)?'unpinLabel':'pinLabel'),'cost-pin-button');pin.type='button';pin.dataset.costPin=m.model_id;
    pin.setAttribute('aria-pressed',String(selected.has(m.model_id)));pin.setAttribute('aria-label',t(selected.has(m.model_id)?'unpinLabel':'pinLabel')+' · '+m.label);
    pin.addEventListener('click',()=>{toggleSelection(m.model_id);document.querySelector('[data-cost-pin="'+m.model_id+'"]').focus({preventScroll:true})});
@@ -769,6 +784,7 @@
   const frontierNote=document.getElementById('cost-frontier-note');
   frontierNote.textContent=axis==='tokens'&&sharedReceiptNote?
    (boardMode==='tokens'?'':t('tokenBoardSubtitle')):t(axisNotes[axis]);
+  if(axis==='time'&&data.models.some(m=>timeCoverage(m,scope)))frontierNote.textContent+=' '+t('partialSampleNote');
   frontierNote.hidden=!frontierNote.textContent;
   document.getElementById('cost-table-score').textContent=scoreName;
   const notesBody=document.getElementById('cost-notes-body');
