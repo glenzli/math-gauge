@@ -52,19 +52,19 @@ A non-Lean base task gets one neutral revision when any of its three scores is c
 
 ## Current results
 
-Edition 1.4.1 covers **24 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
+Edition 1.4.1 now includes results for Astra 6.3 [Max](https://glenzli.com/benchmarks/math-gauge/models/astra-6.3-max/?edition=1.4.1&lang=en) and [xHigh](https://glenzli.com/benchmarks/math-gauge/models/astra-6.3-xhigh/?edition=1.4.1&lang=en), bringing the total to **26 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
 
 ### Overall leaderboard
 
 The chart shows **recent models at their highest tested effort**, with 16 configurations ranked by SMC.
 
-[![Math Gauge 1.4.1 leaderboard, recent models at highest tested effort](docs/screenshots/leaderboard-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest#leaderboard)
+[![Math Gauge 1.4.1 leaderboard, recent models at highest tested effort](docs/screenshots/leaderboard-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest&view-overall=chart#leaderboard)
 
 ### Mathematical profile
 
 The eleven-axis overview compares the highest-SMC configuration from each of five providers.
 
-[![Math Gauge 1.4.1 eleven-axis mathematical profile](docs/screenshots/mathematical-profile-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest#mathematical-profile)
+[![Math Gauge 1.4.1 eleven-axis mathematical profile](docs/screenshots/mathematical-profile-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest&profile-project=overview#mathematical-profile)
 
 ### Time versus score
 

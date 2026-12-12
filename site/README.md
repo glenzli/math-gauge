@@ -2,6 +2,8 @@
 
 1.4.1 有独立的榜单、模型详情和下载数据。Luna、Kimi 和 Sonnet 的已评补测已计入本版榜单。Kimi 的 GR021 催收稿和中性续答均已评审，题分按 80／20 合成。页面由 `scripts/project_retest_edition.py` 装配。 [补测记录](versions/1.4.1/adoption.json) · [本版执行协议](../protocol/execution-policy-v1.4.1.md)
 
+Astra 6.3 的 xHigh 和 Max 各有 50 份按时首次交卷，分别结算 9 份和 10 份中性续答。Max 采用一次完整独立重考。模型详情汇总计时、用量覆盖、研究分项和画像复核范围。 [xHigh 详情](models/astra-6.3-xhigh/index.html) · [Max 详情](models/astra-6.3-max/index.html) · [1.4.1 数据](versions/1.4.1/data.json)
+
 由 `scripts/render_results_site.py` 从用户选定的正式档案生成，离线打开 `index.html` 或使用本地静态服务器均可阅读。页面不调用模型，不实现评分公式。
 
 - `index.html`：默认按 SMC 排序的排行榜、MC／RMC／SMC 三口径和大类贡献。大类点击后就地展开子类。

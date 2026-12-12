@@ -10,6 +10,8 @@ The timing reference and time–score plot use the same fixed sample. The overal
 
 Timing uses the recorded effective answer intervals, including any collection attached to that attempt. The retry view adds at most one preceding effective attempt per directed sample. Reviewing, the wall-clock span of parallel batches and confirmed system-only failures are recorded separately. The timing reference leaves full-sample means blank when sample clocks are missing. The time–score plot shows the mean and coverage of the recorded samples. Its dashed frontier uses complete timing data.
 
+Astra 6.3 两档均有 22/22 个匹配计时样本。xHigh 全部均时 33.13 分钟、定向 15.25 分钟、开放 80.81 分钟，含中性续答的 59 份有效作答累计用时 16 小时 23 分钟。Max 全部均时 40.03 分钟、定向 9.65 分钟、开放 121.04 分钟，含中性续答的 60 份有效作答累计用时 21 小时 5 分钟。原生流恢复时无法核定的等待计入用时。计时来自原始作答区间。 [xHigh 详情](../site/models/astra-6.3-xhigh/index.html) · [Max 详情](../site/models/astra-6.3-max/index.html)
+
 ## 历史版本 / Historical editions
 
 早期版本保留各版的样本和统计口径。按题类加权的版本将类别权重平分给该类样本，中位数按实际样本耗时取值，整章 Lean 耗时另列。

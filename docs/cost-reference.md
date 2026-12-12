@@ -1,5 +1,7 @@
 # 总成本参考
 
+Astra 6.3 (xHigh) 有 59/59 份完整原生用量，合计 339,922,881 tokens，Standard 短上下文 API 参考成本为 **$230.6512656**。Max 本次独立重考采用 60/60 份，合计 385,905,764 tokens，参考成本为 **$265.2975040**。两档各有 1 份按初判发出、在首答复核满分后免除的续答，开销均已单独归档。缓存读取属于输入，思考量属于输出，各计一次。两档实际账单和每次内部请求的上下文档位均未核实。 [OpenAI 模型费率](https://developers.openai.com/api/docs/models/gpt-6.3-astra) · [xHigh 详情](../site/models/astra-6.3-xhigh/index.html) · [Max 详情](../site/models/astra-6.3-max/index.html)
+
 应用户要求，当前 1.2.0／1.3.0 的 Dot (261125) 按已付订阅内的本轮 **$0 额外费用**计入当前费用比较。该数字不是底层推理成本或订阅费；用量、底层模型 SKU 和原生 API 价格仍未知。历史配置的留档计价不变。补采来源。
 
 In current editions 1.2.0 and 1.3.0, the user counts Dot (261125) as **$0 additional cost for this run under the existing subscription**. This is not the inference cost or subscription price; token usage, backend SKU and native API pricing remain unknown. Historical cost observations are unchanged. Replacement source.

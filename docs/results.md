@@ -1,6 +1,6 @@
 # 当前完整结果
 
-当前评测版为 **1.4.1**。下表列出 24 个已结算配置，以 100 分为满分，默认按 SMC 排序。 [1.4.1 评分口径](scoring-guide.md#141-评测口径) · [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
+当前评测版为 **1.4.1**。下表列出 26 个已结算配置，以 100 分为满分，默认按 SMC 排序。 [1.4.1 评分口径](scoring-guide.md#141-评测口径) · [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
 
 ## 当前成绩
 
@@ -9,6 +9,8 @@
 | Sol 6.2 (max) | 82.79 | 90.35 | 90.45 |
 | Astra 6.2 (max) | 82.42 | 90.34 | 90.34 |
 | Sol 6.1 (max) | 80.19 | 87.14 | 87.66 |
+| Astra 6.3 (max) | 79.05 | 89.87 | 90.29 |
+| Astra 6.3 (xHigh) | 78.82 | 90.11 | 91.03 |
 | Astra 6.2 (xHigh) | 78.70 | 89.58 | 90.33 |
 | Dot (261125) | 76.89 | 86.45 | 87.24 |
 | Sol 6.2 (xhigh) | 76.86 | 88.39 | 89.36 |
@@ -30,6 +32,8 @@
 | DeepSeek v4.1 Flash (max) | 20.23 | 50.18 | 65.27 |
 | GLM 5.4 (max) | 15.34 | 50.12 | 59.96 |
 | MiniMax M4 (max) | 7.44 | 29.55 | 38.36 |
+
+Astra 6.3 两档各有 50 份规定交付，全部按时首次交卷。Max 采用整套独立重考，原 Max 成绩已撤出。xHigh 复核一份首答的附件归属后，该题免续答。xHigh 和 Max 分别结算 9 份、10 份中性续答，其中分别有 8 份、9 份续答三项均满。xHigh 的独立开放研究严格品味为 91、严格研究能力为 100，研究项三分均为 94。Max 的严格品味为 95、严格研究能力为 99，研究项 MC／RMC／SMC 为 97.3333／96.3333／96.3333。两档的 11 个能力画像轴均已有确定分。数学风格汇总十道共同证明及一次三稿独立研究。 [xHigh 详情](../site/models/astra-6.3-xhigh/index.html) · [Max 详情](../site/models/astra-6.3-max/index.html) · [计时数据](../site/versions/1.4.1/downloads/timing-reference.json)
 
 ## 1.3.0：已采用的独立研究结果
 

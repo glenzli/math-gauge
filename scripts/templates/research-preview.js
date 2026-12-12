@@ -382,7 +382,9 @@
   function categoryComponents(data) {
     const board = data.research_preview;
     if ((data.ui_base_edition || data.benchmark_version) !== '1.3.0' || !board || board.edition !== '1.3.0' || !valueBoard(board)) return null;
-    const local = data.benchmark_version === '1.4.0' ? data.local_research_score_rows || [] : [];
+    const rows = data.local_research_score_rows || [];
+    const local = data.benchmark_version === '1.4.0' ? rows :
+      rows.filter(row => row.edition === data.benchmark_version);
     const byModel = new Map([...board.rows, ...local].map(row => [row.id, row]));
     return {
       id:categoryId, axes:boardAxes(board).map(([id]) => id),

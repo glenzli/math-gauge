@@ -54,19 +54,19 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 ## 当前结果
 
-1.4.1 收录 **24 个已结算配置**，结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
+Astra 6.3 的 [Max](https://glenzli.com/benchmarks/math-gauge/models/astra-6.3-max/?edition=1.4.1&lang=zh) 和 [xHigh](https://glenzli.com/benchmarks/math-gauge/models/astra-6.3-xhigh/?edition=1.4.1&lang=zh) 已完成测试。1.4.1 共收录 **26 个已结算配置**。结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
 
 ### 总榜
 
 截图选择**近期模型**和**各型号最高已测档位**，共 16 个配置，按 SMC 排序。
 
-[![Math Gauge 1.4.1 总榜，近期模型与最高已测档位](docs/screenshots/leaderboard-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest#leaderboard)
+[![Math Gauge 1.4.1 总榜，近期模型与最高已测档位](docs/screenshots/leaderboard-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest&view-overall=chart#leaderboard)
 
 ### 数学画像
 
 十一轴总览对照五家厂商各自的 SMC 首名。
 
-[![Math Gauge 1.4.1 十一轴数学画像](docs/screenshots/mathematical-profile-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest#mathematical-profile)
+[![Math Gauge 1.4.1 十一轴数学画像](docs/screenshots/mathematical-profile-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest&profile-project=overview#mathematical-profile)
 
 ### 耗时与成绩
 
