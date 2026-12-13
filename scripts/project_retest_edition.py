@@ -285,6 +285,10 @@ def edition_page_files(page, envelope, document, *, controllers=None):
     assets = DisplayAssets(files)
     templates = Path(__file__).with_name('templates')
     if page == 'index.html':
+        cost_pattern = r'assets/versioned/cost-reference\.[a-f0-9]{12}\.js'
+        if envelope['supplemental'].get('cost-reference-data', {}).get('score_groups'):
+            cost = assets.add('assets/cost-reference.js', (templates / 'cost-reference.js').read_bytes())
+            scripts = [cost if re.fullmatch(cost_pattern, src) else src for src in scripts]
         style_pattern = r'assets/versioned/mathematical-style\.[a-f0-9]{12}\.js'
         if envelope['data'].get('local_mathematical_style_route_matrix') and any(
                 re.fullmatch(style_pattern, src) for src in scripts):

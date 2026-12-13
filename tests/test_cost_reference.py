@@ -11,7 +11,8 @@ from math_gauge.costs import (normalize_usage, unit_cost, summarize_model,
                               resolved_reference_cost, validate_private, SUPPLEMENT_REFERENCE_SCHEMA)
 from scripts.collect_cost_reference import Collector
 from scripts.compact_cost_evidence import compact_snapshot
-from scripts.cost_reference import build_reference
+from scripts.cost_reference import build_reference, scoped_cost_scores
+from scripts.project_v141_research_weights import refresh_cost_scores
 
 
 def usage(**changes):
@@ -34,6 +35,49 @@ def fixture():
 
 
 class CostReferenceTest(unittest.TestCase):
+    def test_resource_frontiers_use_the_selected_task_groups_and_score_modes(self):
+        def report(directed, independent, proofs):
+            def score(value):
+                return dict(exact=value, confirmed=value, lower=value, upper=value)
+
+            return dict(metrics=dict(overall=score(directed + independent + proofs),
+                                     earned=score(directed + independent + proofs)),
+                        contributions=dict(written=score(directed - 50), lean=score(25), research=score(25),
+                            independent_open_research=score(independent), open_problems=score(proofs)))
+
+        def model(identifier, strict, partial):
+            return dict(id=identifier, strict=dict(nonlogical_retry_3=strict),
+                        retry=dict(combined=partial), capability=dict(nonlogical_retry_3=partial))
+
+        def row(identifier, amount):
+            cost = dict(total_usd=amount, status='observed')
+            timing = dict(seconds=amount * 60)
+            return dict(model_id=identifier, **cost, **timing,
+                        cost_breakdown=dict(open=cost, directed=cost),
+                        time_breakdown=dict(open=timing, directed=timing))
+
+        first = model('cheap', report(80, 0, 0), report(80, 10, 0))
+        second = model('expensive', report(60, 10, 8), report(65, 10, 10))
+        data = dict(benchmark_version='1.4.1', resource_groups='open-directed/v1',
+                    models=[row('cheap', 1), row('expensive', 2)], group_frontiers=dict(open={}, directed={}))
+        refresh_cost_scores(data, [first, second])
+        for axis in ('cost', 'time'):
+            self.assertEqual(data['frontiers']['strict'][axis], ['cheap'])
+            self.assertEqual(data['group_frontiers']['open']['strict'][axis], ['cheap', 'expensive'])
+            self.assertEqual(data['group_frontiers']['directed']['strict'][axis], ['cheap'])
+        self.assertEqual(data['models'][0]['score_breakdown']['open']['strict']['value'], 0)
+        self.assertEqual(data['models'][1]['score_breakdown']['open']['strict']['value'], 90)
+        self.assertEqual(data['models'][1]['score_breakdown']['open']['partial']['value'], 100)
+        self.assertEqual(data['models'][1]['score_breakdown']['directed']['strict']['value'], 75)
+
+    def test_scoped_scores_keep_unknown_distinct_from_zero(self):
+        report = dict(contributions={'open_problems': dict(exact=0, confirmed=0, lower=0, upper=0)})
+        model = dict(retry=dict(combined=report),
+                     **{mode: dict(nonlogical_retry_3=report) for mode in ('strict', 'capability')})
+        scores = scoped_cost_scores(model, ('open_problems', 'independent_open_research'), 20)
+        for score in scores.values():
+            self.assertEqual(score, dict(value=None, lower=None, upper=None, complete=False))
+
     def test_active_release_projection_preserves_original_cost_source_identity(self):
         model, prices = fixture()
         document = {"schema": "math-gauge.cost-reference/v1", "version": "0.1.0",

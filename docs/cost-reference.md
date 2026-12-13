@@ -118,6 +118,12 @@ Pareto 前沿保留无法同时在更低资源消耗和更高成绩上被另一�
 
 主榜由 `scripts/render_results_site.py` 接入独立成本面板。原答、原评、现有成绩、发布题包和既有费用账本均不因这项观察而改写。
 
+## 1.4.1 资源与成绩对照
+
+选择全部资源时，纵轴采用总榜成绩。选择开放任务时，将独立开放研究和开放证明的贡献相加，按满分 20 换算为百分制。选择定向任务时，合计书面证明、Lean 和辅助研究，按满分 80 换算为百分制。成本、固定样本平均耗时和 token 图均使用同组的 SMC、RMC 或 MC，Pareto 前沿也根据该组成绩计算。
+
+In 1.4.1, the total-resource charts use the overall score. Open-task charts scale the combined independent open research and open proof contributions from 20 to 100. Directed-task charts scale the written proof, Lean, and supporting research contributions from 80 to 100. In each view, cost, mean time over the fixed sample, and tokens are compared with the selected score for the same group. The Pareto frontier uses that group score as well.
+
 ## English summary
 
 Gemini 3.8 Flash's current reference total is **$22.49** after adopting the three new AGY subscription self-checks. The unchanged 39 A1 slots cost $20.644864275; the new rounds replace the old $2.762847075 with $1.847472825, totaling $22.4923371. Three environment checks and one excluded configuration failure add $0.107847825 to workflow records only. The original $23.40771135 snapshot and A1 clocks remain retained.

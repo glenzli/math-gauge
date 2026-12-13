@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scripts import project_retest_edition as edition
-from scripts.cost_reference import _dot_cost_scores, _frontiers
+from scripts.cost_reference import _dot_cost_scores, _frontiers, scoped_cost_scores
 from scripts.results_publication import DisplayAssets, digest
 from scripts.results_rankings import overall_places
 from scripts.results_reasoning_comparison import update_reasoning_output_scores
@@ -21,6 +21,10 @@ HOME = 'data/editions/1.4.1/index.json'
 VERSION = 'versions/1.4.1'
 MANIFEST = 'generated-pages.json'
 THINKING = 'reasoning_comparison'
+RESOURCE_SCORE_GROUPS = {
+    'open': ('independent_open_research', 'open_problems'),
+    'directed': ('written', 'lean', 'research'),
+}
 
 
 def json_asset(value):
@@ -30,12 +34,27 @@ def json_asset(value):
 def refresh_cost_scores(cost, models):
     """Keep the resource receipts and replace only their chart score coordinates."""
     rows = {model['id']: model for model in models}
+    groups = {}
+    if cost['benchmark_version'] == edition.EDITION and cost.get('resource_groups') == 'open-directed/v1':
+        weights = edition.read(edition.ASSESSMENT_WEIGHTS)['category_points']
+        groups = {key: {'categories': categories, 'capacity': sum(weights[cat] for cat in categories)}
+                  for key, categories in RESOURCE_SCORE_GROUPS.items()}
+        cost['score_groups'] = groups
     for row in cost['models']:
-        row['scores'] = _dot_cost_scores(rows[row['model_id']])
+        model = rows[row['model_id']]
+        row['scores'] = _dot_cost_scores(model)
+        if groups:
+            row['score_breakdown'] = {
+                key: scoped_cost_scores(model, group['categories'], group['capacity'])
+                for key, group in groups.items()
+            }
     cost['frontiers'] = _frontiers(cost['models'])
     cost['group_frontiers'] = {
-        group: _frontiers([row | row['cost_breakdown'][group] | row['time_breakdown'][group]
-                           for row in cost['models']])
+        group: _frontiers([
+            row | row['cost_breakdown'][group] | row['time_breakdown'][group]
+                | {'scores': row['score_breakdown'][group] if group in groups else row['scores']}
+            for row in cost['models']
+        ])
         for group in cost['group_frontiers']
     }
 
@@ -89,11 +108,28 @@ def result_document(document, models):
     return header + table + document[end:]
 
 
-def projected_files(site):
+def retained_home(site):
     home = edition.read(site / HOME)
-    data = home['data']
-    if home['edition'] != edition.EDITION or edition.read(site / VERSION / 'data.json') != data:
+    if home['edition'] != edition.EDITION or edition.read(site / VERSION / 'data.json') != home['data']:
         raise ValueError('The retained 1.4.1 homepage and master score data disagree')
+    return home
+
+
+def resource_score_files(site):
+    """Refresh the resource charts without rewriting any benchmark scores."""
+    home = retained_home(site)
+    cost = home['supplemental']['cost-reference-data']
+    refresh_cost_scores(cost, home['data']['models'])
+    outputs = edition.edition_page_files('index.html', home, (site / 'index.html').read_text())
+    outputs[f'{VERSION}/downloads/cost-reference.json'] = json_asset(cost)
+    paths = sorted(set(edition.read(site / MANIFEST)) | set(outputs))
+    outputs[MANIFEST] = json.dumps(paths, ensure_ascii=False, indent=2) + '\n'
+    return outputs
+
+
+def projected_files(site):
+    home = retained_home(site)
+    data = home['data']
     before = deepcopy(data['models'])
     edition.apply_assessment_weights(data)
     refresh_cost_scores(home['supplemental']['cost-reference-data'], data['models'])
@@ -166,9 +202,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--site', type=Path, default=ROOT / 'site')
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--resource-scores-only', action='store_true')
     args = parser.parse_args()
     if args.out.exists():
         raise ValueError('Choose a fresh staging directory')
+    if args.resource_scores_only:
+        edition.install(resource_score_files(args.site), args.out)
+        return
     files, before, after = projected_files(args.site)
     edition.install(files, args.out)
     print(json.dumps(compare_places(before, after), ensure_ascii=False))

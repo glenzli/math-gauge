@@ -3,9 +3,10 @@
  'use strict';
  const {formatTokens,formatTokenUsage,formatTokenNote}=typeof module!=='undefined'&&module.exports
   ?require('./token-format.js'):globalThis.MathGaugeTokenFormat;
- function scoreDomain(values){
+ function scoreDomain(values, scoped=false){
   const known=values.filter(Number.isFinite),minimum=known.length?Math.min(...known):0;
-  const lower=Math.min(80,Math.max(0,Math.floor(minimum/20)*20));
+  const floor=Math.floor(minimum/20)*20;
+  const lower=Math.min(80,scoped?floor:Math.max(0,floor));
   return {lower,upper:100,ticks:Array.from({length:(100-lower)/20+1},(_,i)=>lower+i*20)};
  }
  function referenceCostAmount(cost){
@@ -199,7 +200,7 @@
   tokenBoardLowerBound:['按已记录用量展示。≥ 标明用量缺口。','Shows recorded usage. ≥ marks a gap in usage.'],
   totalTokens:['总 token','Total tokens'],openTokens:['开放任务 token','Open-task tokens'],
   directedTokens:['定向任务 token','Directed-task tokens'],
-  tokenSubtitle:['横轴为{metric}，纵轴为总榜 {score}。','X: {metric}. Y: overall {score}.'],
+  tokenSubtitle:['横轴为{metric}，纵轴为{score}。','X: {metric}. Y: {score}.'],
   tokenNote:['范围与费用图一致。输入含缓存，输出含推理。≥ 表示已记录用量下限。虚线采用用量及对应成绩齐全的配置。',
              'Uses the same task scope as the cost chart. Input includes cache and output includes reasoning. ≥ marks a recorded lower bound. The frontier uses complete usage and scores.'],
   tokenFrontierNote:['虚线采用用量及成绩齐全的配置。','The frontier uses complete usage and scores.'],
@@ -210,16 +211,23 @@
   sharedReceiptNote:['少量用量回执缺失。用量与参考成本按已记录值展示和排序。',
    'A small share of usage receipts is missing. Usage and reference costs are shown and ranked using recorded values.'],
   totalShort:['总成本','Total'],openShort:['开放','Open'],directedShort:['定向','Directed'],
-  scopedCostSubtitle:['横轴为{metric}（美元），纵轴为总榜 {score}。',
-                      'X: {metric} (USD). Y: overall {score}.'],
-  scopedTimeSubtitle:['横轴为{metric}（{count} 个固定样本，分钟），纵轴为总榜 {score}。',
-                      'X: {metric} ({count} fixed samples, minutes). Y: overall {score}.'],
+  overallScore:['总榜','Overall'],
+  scopedCostSubtitle:['横轴为{metric}（美元），纵轴为{score}。',
+                      'X: {metric} (USD). Y: {score}.'],
+  scopedTimeSubtitle:['横轴为{metric}（{count} 个固定样本，分钟），纵轴为{score}。',
+                      'X: {metric} ({count} fixed samples, minutes). Y: {score}.'],
   noCosts:['暂无费用齐全的任务组。','No task group has complete cost data yet.']
  });
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,String(v)));if(text!=null)n.textContent=text;return n};
  let lang='zh',axis='cost',mode='strict',scope='total',boardMode='cost',selected=new Set();
  const scopes=['total','open','directed'];
+ const scopedScore=()=>Boolean(data.score_groups?.[scope]);
+ const scoreLabel=(includeOverall=false)=>{
+  const metric=({capability:'MC',partial:'RMC',strict:'SMC'})[mode];
+  if(scopedScore())return t(scope==='open'?'openTasks':'directedTasks')+' '+metric;
+  return includeOverall&&currentGroups?t('overallScore')+' '+metric:metric;
+ };
  if(retries)Object.assign(labels,{
   subtitle:['参考成本按留档费率折算。','Reference cost uses the retained tariffs.'],
   scope:['默认每题计采用作答。开启含重试后，定向题最多加计一次前次有效作答。开放题采用作答和该次规则内收卷合计。','Each task uses its adopted attempt by default. The retry view adds at most one preceding effective attempt per directed task. Open tasks use their adopted attempt and its eligible collection.'],
@@ -554,7 +562,9 @@
   const divisor=axis==='time'?60:1;
   const axisValue=m=>resource(m)/divisor;
   const rows=(axis==='tokens'?tokenModels.map(m=>costAt(m)):data.models)
-   .filter(m=>window.MG?.modelVisible?.(m.model_id)!==false&&resource(m)!=null);
+   .filter(m=>window.MG?.modelVisible?.(m.model_id)!==false&&resource(m)!=null)
+   .map(m=>scopedScore()?{...m,scores:m.score_breakdown?.[scope]}:m)
+   .filter(m=>Number.isFinite(m.scores?.[mode]?.value));
   if(usageNotes){
    usageNotes.hidden=axis!=='tokens';
    usageNotes.replaceChildren(...(axis==='tokens'?[node('p',t('tokenNote')),
@@ -571,7 +581,7 @@
    const max=Math.max(...rows.map(m=>resource(m,true)/divisor),1),step=max>100?30:max>40?10:max>15?5:2,limit=Math.ceil(max/step)*step;
    x=v=>left+v/limit*(right-left);ticks=Array.from({length:Math.round(limit/step)+1},(_,i)=>i*step);
   }
-  const domain=scoreDomain(rows.map(m=>m.scores[mode].value));
+  const domain=scoreDomain(rows.map(m=>m.scores[mode].value),scopedScore());
   plot.dataset.scoreMin=String(domain.lower);plot.dataset.scoreMax=String(domain.upper);
   const y=v=>bottom-(Math.max(domain.lower,Math.min(domain.upper,v))-domain.lower)/(domain.upper-domain.lower)*(bottom-top);
   for(const value of domain.ticks){plot.append(svg('line',{x1:left,y1:y(value),x2:right,y2:y(value),class:'cost-grid'}),svg('text',{x:left-14,y:y(value)+4,'text-anchor':'end',class:'cost-axis-text'},value))}
@@ -582,7 +592,7 @@
   });
   const unit=axis==='cost'?'currency':'minutes';
   const axisName=currentGroups?t(axisLabels[axis][scope])+(axis==='tokens'?'':' / '+t(unit)):t(axis==='cost'?'costAxis':'timeAxis');
-  plot.append(svg('text',{x:left,y:17,class:'cost-axis-title'},({capability:'MC',partial:'RMC',strict:'SMC'})[mode]+' / 100 · '+domain.lower+'–100'),svg('text',{x:(left+right)/2,y:H-27,'text-anchor':'middle',class:'cost-axis-title'},axisName));
+  plot.append(svg('text',{x:left,y:17,class:'cost-axis-title'},scoreLabel()+' / 100 · '+domain.lower+'–100'),svg('text',{x:(left+right)/2,y:H-27,'text-anchor':'middle',class:'cost-axis-title'},axisName));
   const frontierIds=axis==='tokens'?tokenFrontier(rows,viewUsage,scope,mode):
    retries||window.MG?.filterEnabled?measuredFrontier(rows,mode,m=>
     (axis==='time'?timeResource(m,scope)?.complete!==false:costResource(m,scope)?.status==='observed')?resource(m):null):
@@ -616,7 +626,7 @@
    const p=svg('circle',{cx,cy,r,class:pointClass,
     fill:complete?brand(m):'#fff',stroke:brand(m),tabindex:0,role:'button','data-cost-point':m.model_id,
     'aria-pressed':selected.has(m.model_id),
-    'aria-label':m.label+' · '+resourceText+' · '+({capability:'MC',partial:'RMC',strict:'SMC'})[mode]+' '+scoreText(m)+' · '+delivery});
+    'aria-label':m.label+' · '+resourceText+' · '+scoreLabel()+' '+scoreText(m)+' · '+delivery});
    const receipt=axis!=='time'&&sharedReceiptNote?usageFootnote(m,scope):null;
    const summary=retries?.describe(resource(m,false),resource(m),
     axis==='tokens'?tokenLabel:axis==='time'?v=>(v/60).toFixed(1)+' '+t('minutes'):money,
@@ -665,7 +675,7 @@
     state.line.style.display=active||pinned||state.layout.connector.needed?'':'none';
    });
    if(id==null){tooltip.hidden=true;return}
-   const state=states.get(id),m=state.m,score=({capability:'MC',partial:'RMC',strict:'SMC'})[mode]+' '+scoreText(m);
+   const state=states.get(id),m=state.m,score=scoreLabel()+' '+scoreText(m);
    const priced=costResource(m,scope);
    const timingName=currentGroups?t(timeLabels[scope])+' / '+t('minutes'):t('timeLabel');
    const coverage=timeCoverage(m,scope);
@@ -758,7 +768,6 @@
   document.getElementById('cost-selection-count').textContent=selected.size?t('selectionCount').replace('{count}',selected.size):'';
   document.getElementById('cost-clear-selection').hidden=!selected.size;
   document.getElementById('cost-interaction-hint').textContent=t('interactionHint');
-  const scoreName=({capability:'MC',partial:'RMC',strict:'SMC'})[mode];
   document.getElementById('cost-frontier-title').textContent=t(axisTitles[axis]);
   let subtitle=t(axis==='cost'?'costSubtitle':'timeSubtitle');
   if(currentGroups){
@@ -774,7 +783,7 @@
    tableHead.rows[0].cells[1].textContent=t((axis==='tokens'?tokenLabels:costLabels)[scope]);
    tableHead.rows[0].cells[3].textContent=t(timeLabels[scope])+' / '+t('minutes');
   }
-  document.getElementById('cost-frontier-subtitle').textContent=subtitle.replace('{score}',scoreName)+
+  document.getElementById('cost-frontier-subtitle').textContent=subtitle.replace('{score}',scoreLabel(true))+
    (retries?' · '+t(retries.enabled()&&scope!=='open'?'retryIncluded':'retryAdopted'):'');
   document.getElementById('cost-measure-legend').textContent=t('fullSubmission');
   const hasEstimates=!compactCosts&&data.models.some(m=>axis==='cost'?
@@ -786,7 +795,7 @@
    (boardMode==='tokens'?'':t('tokenBoardSubtitle')):t(axisNotes[axis]);
   if(axis==='time'&&data.models.some(m=>timeCoverage(m,scope)))frontierNote.textContent+=' '+t('partialSampleNote');
   frontierNote.hidden=!frontierNote.textContent;
-  document.getElementById('cost-table-score').textContent=scoreName;
+  document.getElementById('cost-table-score').textContent=scoreLabel();
   const notesBody=document.getElementById('cost-notes-body');
   if(!compactCosts){
    let review=document.getElementById('cost-review-overhead');

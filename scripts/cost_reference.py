@@ -237,14 +237,34 @@ def append_dot_subscription_cost(root, costs, timing_reference, model):
     costs['frontiers']=_frontiers(costs['models'])
 
 
+def _cost_score_report(model, mode):
+    return model['retry']['combined'] if mode == 'partial' else model[mode]['nonlogical_retry_3']
+
+
 def _dot_cost_scores(model):
     result={}
     for mode in SCORE_MODES:
-        report=model['retry']['combined'] if mode=='partial' else model[mode]['nonlogical_retry_3']
+        report=_cost_score_report(model, mode)
         metrics=report['metrics']; overall=metrics['overall']
         result[mode]=dict(value=metrics['earned']['confirmed'],complete=overall['exact'] is not None,
                           lower=overall['lower'],upper=overall['upper'])
     return result
+
+
+def scoped_cost_scores(model, categories, capacity):
+    """Put a fixed group of official score contributions on a 100-point scale."""
+    scores = {}
+    for mode in SCORE_MODES:
+        contributions = _cost_score_report(model, mode)['contributions']
+        group = [contributions.get(key, {}) for key in categories]
+        fields = {'value': 'confirmed', 'lower': 'lower', 'upper': 'upper'}
+        score = {}
+        for field, source in fields.items():
+            values = [part.get(source) for part in group]
+            score[field] = None if None in values else sum(values) / capacity * 100
+        score['complete'] = score['value'] is not None and all(part.get('exact') is not None for part in group)
+        scores[mode] = score
+    return scores
 
 
 def independent_research_reference(root, display_data, base_reference, *, adoption, external_adoption=None,
