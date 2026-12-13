@@ -54,7 +54,7 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 ## 当前结果
 
-Astra 6.3 的 [Max](https://glenzli.com/benchmarks/math-gauge/models/astra-6.3-max/?edition=1.4.1&lang=zh) 和 [xHigh](https://glenzli.com/benchmarks/math-gauge/models/astra-6.3-xhigh/?edition=1.4.1&lang=zh) 已完成测试。1.4.1 共收录 **26 个已结算配置**。结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
+Astra 6.3 的 [Max](https://glenzli.com/benchmarks/math-gauge/models/astra-6.3-max/?edition=1.4.1&lang=zh) 和 [xHigh](https://glenzli.com/benchmarks/math-gauge/models/astra-6.3-xhigh/?edition=1.4.1&lang=zh) 已完成测试。1.4.1 榜单列出 **25 个已结算配置**。结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
 
 ### 总榜
 

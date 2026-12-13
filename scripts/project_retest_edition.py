@@ -9,6 +9,7 @@ import re
 from math_gauge.scoring import (score_first_submission, score_retested_local_proofs,
                                 score_reweighted_supporting_research)
 from scripts.results_editions import chart_scenes, relative
+from scripts.results_eligibility import mark_withdrawals, withdrawn_models
 from scripts.results_publication import DisplayAssets, atomic_write, digest
 from scripts.results_privacy import display_data, display_html
 from scripts.results_rankings import category_rankings, set_published_scores
@@ -78,7 +79,13 @@ def apply_assessment_weights(data, *, weight_policy=None):
     for sub in subcategories:
         sub['weight'] = target[sub['id']]
     data['active_score']['supporting_research_points'] = deepcopy(target)
-    data['category_leaderboards'] = category_rankings(data['models'], groups)
+    refresh_rankings(data)
+
+
+def refresh_rankings(data):
+    for field in ('models', 'profile_models', 'local_open_models', 'pending_models'):
+        mark_withdrawals(data.get(field, ()), data['benchmark_version'])
+    data['category_leaderboards'] = category_rankings(data['models'], data['policy']['groups'])
     data['gap_diagnostics'] = gap_diagnostics(data['models'])
     data['chart_scenes'] = chart_scenes(data)
 
@@ -246,7 +253,22 @@ def project_detail(base, model, cases, *, unsubmitted_reasons=None):
                                   for mode in MODES}
     if unsubmitted_reasons is not None:
         attach_unsubmitted_reasons(detail, unsubmitted_reasons)
+    remove_withdrawn_peers(detail, model['id'])
     return envelope
+
+
+def remove_withdrawn_peers(detail, model_id):
+    withdrawn = withdrawn_models(EDITION)
+    if model_id in withdrawn:
+        return False
+    changed = False
+    for field in ('routes', 'overall_routes', 'supporting_routes'):
+        peers = detail.get(field, ())
+        active = [row for row in peers if row['id'] not in withdrawn]
+        if len(active) < len(peers):
+            detail[field] = active
+            changed = True
+    return changed
 
 
 def add_model_profile_stylesheet(document, page, stylesheet):

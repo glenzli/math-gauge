@@ -13,6 +13,20 @@ PUBLICATION_STATUS = {
     },
 }
 
+# A withdrawal only affects publication in the specified edition.
+EDITION_WITHDRAWALS = {'1.4.1': frozenset({'dot-20261125'})}
+
+
+def withdrawn_models(edition):
+    return EDITION_WITHDRAWALS.get(edition, frozenset())
+
+
+def mark_withdrawals(models, edition, *, id_key='id'):
+    withdrawn = withdrawn_models(edition)
+    for model in models:
+        if model[id_key] in withdrawn:
+            model['presentation_eligibility'] = {'status': 'withdrawn', 'ranked': False}
+
 
 def eligibility(model_id):
     return copy.deepcopy(PUBLICATION_STATUS.get(model_id, {'status': 'listed', 'ranked': True}))

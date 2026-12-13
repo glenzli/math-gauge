@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 
 from scripts import project_retest_edition as edition
 from scripts.cost_reference import _dot_cost_scores, _frontiers, scoped_cost_scores
+from scripts.results_eligibility import mark_withdrawals
 from scripts.results_publication import DisplayAssets, digest
 from scripts.results_rankings import overall_places
 from scripts.results_reasoning_comparison import update_reasoning_output_scores
@@ -42,6 +43,8 @@ def refresh_cost_scores(cost, models):
         cost['score_groups'] = groups
     for row in cost['models']:
         model = rows[row['model_id']]
+        if model.get('presentation_eligibility', {}).get('status') == 'withdrawn':
+            row['presentation_eligibility'] = model['presentation_eligibility'].copy()
         row['scores'] = _dot_cost_scores(model)
         if groups:
             row['score_breakdown'] = {
@@ -92,20 +95,22 @@ process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(profiles).
 
 def result_document(document, models):
     start = document.index('## 当前成绩')
-    end = document.index('\n## 1.3.0', start)
+    table_start = document.index('| 模型 |', start)
+    end = document.index('\n\n', table_start)
+    places = overall_places(models)
     header = (
         '# 当前完整结果\n\n'
-        f'当前评测版为 **1.4.1**。下表列出 {len(models)} 个已结算配置，以 100 分为满分，默认按 SMC 排序。 '
+        f'当前评测版为 **1.4.1**。下表列出 {len(places)} 个已结算配置，以 100 分为满分，默认按 SMC 排序。 '
         '[1.4.1 评分口径](scoring-guide.md#141-评测口径) · [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh)\n\n'
     )
-    table = document[start:document.index('| 模型 |', start)]
+    table = document[start:table_start]
     table += '| 模型 | SMC | RMC | MC |\n|---|---:|---:|---:|\n'
-    for model, _ in overall_places(models):
+    for model, _ in places:
         shown = model['ranking_values']
         values = ['—' if shown[mode] is None else f'{shown[mode] / 100:.2f}'
                   for mode in ('strict', 'partial', 'capability')]
         table += '| ' + ' | '.join([model['label'], *values]) + ' |\n'
-    return header + table + document[end:]
+    return header + table.rstrip('\n') + document[end:]
 
 
 def retained_home(site):
@@ -115,6 +120,11 @@ def retained_home(site):
     return home
 
 
+def register_generated_pages(site, outputs):
+    paths = sorted(set(edition.read(site / MANIFEST)) | set(outputs))
+    outputs[MANIFEST] = json.dumps(paths, ensure_ascii=False, indent=2) + '\n'
+
+
 def resource_score_files(site):
     """Refresh the resource charts without rewriting any benchmark scores."""
     home = retained_home(site)
@@ -122,8 +132,32 @@ def resource_score_files(site):
     refresh_cost_scores(cost, home['data']['models'])
     outputs = edition.edition_page_files('index.html', home, (site / 'index.html').read_text())
     outputs[f'{VERSION}/downloads/cost-reference.json'] = json_asset(cost)
-    paths = sorted(set(edition.read(site / MANIFEST)) | set(outputs))
-    outputs[MANIFEST] = json.dumps(paths, ensure_ascii=False, indent=2) + '\n'
+    register_generated_pages(site, outputs)
+    return outputs
+
+
+def cohort_files(site):
+    """Apply 1.4.1 publication eligibility to the current display and its comparisons."""
+    home = retained_home(site)
+    data = home['data']
+    edition.refresh_rankings(data)
+    cost = home['supplemental']['cost-reference-data']
+    timing = home['supplemental']['timing-reference-data']
+    refresh_cost_scores(cost, data['models'])
+    mark_withdrawals(timing['models'], edition.EDITION)
+
+    outputs = edition.edition_page_files('index.html', home, (site / 'index.html').read_text())
+    outputs[f'{VERSION}/data.json'] = json_asset(data)
+    outputs[f'{VERSION}/downloads/cost-reference.json'] = json_asset(cost)
+    outputs[f'{VERSION}/downloads/timing-reference.json'] = json_asset(timing)
+    for model in data['models']:
+        model_id = model['id']
+        page = f'models/{model_id}/index.html'
+        path = f'data/editions/{edition.EDITION}/models/{model_id}/index.json'
+        detail = edition.read(site / path)
+        if edition.remove_withdrawn_peers(detail['data']['model_detail'], model_id):
+            outputs.update(edition.edition_page_files(page, detail, (site / page).read_text()))
+    register_generated_pages(site, outputs)
     return outputs
 
 
@@ -156,6 +190,7 @@ def projected_files(site):
         detail = edition.read(site / path)
         model_detail = detail['data']['model_detail']
         refresh_detail(model_detail, model)
+        edition.remove_withdrawn_peers(model_detail, model_id)
         details[page] = detail
         if model_detail.get('profile'):
             profiles[model_id] = model_detail['profile']
@@ -175,8 +210,7 @@ def projected_files(site):
     adoption = edition.read(site / adoption_path)
     adoption['assessment_weights_sha256'] = digest(outputs[policy_path])
     outputs[adoption_path] = json_asset(adoption)
-    paths = sorted(set(edition.read(site / MANIFEST)) | set(outputs))
-    outputs[MANIFEST] = json.dumps(paths, ensure_ascii=False, indent=2) + '\n'
+    register_generated_pages(site, outputs)
     return outputs, before, data['models']
 
 
@@ -202,12 +236,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--site', type=Path, default=ROOT / 'site')
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--resource-scores-only', action='store_true')
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument('--resource-scores-only', action='store_true')
+    scope.add_argument('--cohort-only', action='store_true')
     args = parser.parse_args()
     if args.out.exists():
         raise ValueError('Choose a fresh staging directory')
     if args.resource_scores_only:
         edition.install(resource_score_files(args.site), args.out)
+        return
+    if args.cohort_only:
+        edition.install(cohort_files(args.site), args.out)
         return
     files, before, after = projected_files(args.site)
     edition.install(files, args.out)

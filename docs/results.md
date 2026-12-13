@@ -1,6 +1,6 @@
 # 当前完整结果
 
-当前评测版为 **1.4.1**。下表列出 26 个已结算配置，以 100 分为满分，默认按 SMC 排序。 [1.4.1 评分口径](scoring-guide.md#141-评测口径) · [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
+当前评测版为 **1.4.1**。下表列出 25 个已结算配置，以 100 分为满分，默认按 SMC 排序。 [1.4.1 评分口径](scoring-guide.md#141-评测口径) · [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
 
 ## 当前成绩
 
@@ -12,7 +12,6 @@
 | Astra 6.3 (max) | 79.05 | 89.87 | 90.29 |
 | Astra 6.3 (xHigh) | 78.82 | 90.11 | 91.03 |
 | Astra 6.2 (xHigh) | 78.70 | 89.58 | 90.33 |
-| Dot (261125) | 76.89 | 86.45 | 87.24 |
 | Sol 6.2 (xhigh) | 76.86 | 88.39 | 89.36 |
 | Astra 6 (max) | 76.85 | 84.76 | 84.90 |
 | Astra 6 (xhigh) | 72.26 | 84.21 | 85.02 |
