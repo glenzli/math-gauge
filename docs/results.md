@@ -28,7 +28,7 @@
 | Kimi 3.1 Pro (max) | 35.14 | 57.86 | 64.99 |
 | Terra 5.6 Max | 24.31 | 53.83 | 59.09 |
 | Hy4 (high) | 22.87 | 53.02 | 62.25 |
-| DeepSeek v4.1 Flash (max) | 20.23 | 50.18 | 65.27 |
+| [DeepSeek v4.1 Flash `1017`](../site/models/deepseek-v4.1-flash-1017/index.html) | 20.23 | 50.18 | 65.27 |
 | GLM 5.4 (max) | 15.34 | 50.12 | 59.96 |
 | MiniMax M4 (max) | 7.44 | 29.55 | 38.36 |
 
@@ -58,7 +58,7 @@ Astra 6.3 两档各有 50 份规定交付，全部按时首次交卷。Max 采�
 | Claude Sonnet 5.5 (max) | 56.94 | 86.09 | 91.20 |
 | Gemini 4 Hydrogen (xhigh) | 49.17 | 77.66 | 89.53 |
 | Kimi 3.1 Pro (max) | 48.29 | 72.14 | 76.34 |
-| DeepSeek v4.1 Flash (max) | 26.92 | 63.26 | 75.89 |
+| DeepSeek v4.1 Flash `1017` | 26.92 | 63.26 | 75.89 |
 
 Carbon medium 新题三分为 **MC 83／RMC 73.33／SMC 53**；数学品味为86／77／54，研究能力为77／66／51。首轮截止稿和后两轮原生正常答卷均按原数学标准审核，强收不自动判数学零分。新增有效作答约95.79分钟，已记录用量对应新增API参考额$6.8454724，总额 **$88.72**\*。**\* Carbon：费用按已记录用量统计，少量中断用量可能未计入。** [本次采用说明](../protocol/mathematical-taste/v1.3.0/selected-delivery-admission.md)。
 
@@ -94,7 +94,7 @@ Carbon medium’s new task is **MC 83 / RMC 73.33 / SMC 53**, giving overall edi
 | [Claude Opus 5.5 (xHigh)](../site/models/claude-opus-5.5-xhigh/index.html) | 57.22 | 89.96 | 92.30 | 17 | 35.3%（6／17） |
 | [Gemini 4 Hydrogen (xHigh)](../site/models/gemini-4-hydrogen-xhigh/index.html) | 48.25 | 78.83 | 89.82 | 17 | 0%（0／17） |
 | [Kimi 3.1 Pro (max)](../site/models/kimi-3.1-pro-max/index.html) | 46.38 | 72.29 | 76.93 | 19 | 42.1%（8／19） |
-| [DeepSeek v4.1 Flash (max)](../site/models/deepseek-v4.1-flash-1017/index.html) | 26.25 | 64.09 | 76.93 | 26 | 3.8%（1／26） |
+| [DeepSeek v4.1 Flash `1017`](../site/models/deepseek-v4.1-flash-1017/index.html) | 26.25 | 64.09 | 76.93 | 26 | 3.8%（1／26） |
 
 已有 19 个配置结算。原 18 个配置共选中 221 道续答题，其中 107 份续答本身达到三项满分。Dot 新增 6 个已结算续答槽位，公开档案提供交付计数和总分。满分率的分母是各配置选中的续答题，包含失败交付；首答三项全满的题免测。各配置续答自己的失分题。总分按整题 80% 首答、20% 续答计算，续答退步也计入。采用的答卷经 AI 数学审核，人工数学审核待完成。Dot 采用说明
 
@@ -134,7 +134,7 @@ Gemini 4 Neon新增18份正常续答，其中2份自身三项全满。Gemini 4 H
 | [Gemini 4 Carbon (high)](../site/models/gemini-4-carbon-high/index.html) | AGY CLI | 89.62 | 75.89 | 32.83 | 38／1／39 |
 | [Gemini 4 Argon (high)](../site/models/gemini-4-argon/index.html) | AGY CLI | 86.89 | 70.80 | 37.92 | 38／1／39 |
 | [Kimi 3.1 Pro (max)](../site/models/kimi-3.1-pro-max/index.html) | Claude Code | 75.28 | 70.41 | 43.67 | 38／0／39 |
-| [DeepSeek v4.1 Flash (max)](../site/models/deepseek-v4.1-flash-1017/index.html) | Codex CLI² | 76.71 | 64.23 | 25.83 | 37／1／39 |
+| [DeepSeek v4.1 Flash `1017`](../site/models/deepseek-v4.1-flash-1017/index.html) | Codex CLI² | 76.71 | 64.23 | 25.83 | 37／1／39 |
 | [Gemini 3.8 Flash (high)](../site/models/gemini-3.8-flash-high/index.html) | AGY CLI | 59.39 | 39.21 | 13.75 | 38／1／39 |
 
 ¹ Dot原生独立运行方式。
@@ -184,7 +184,7 @@ Gemini 4 Neon新增18份正常续答，其中2份自身三项全满。Gemini 4 H
 | [Gemini 4 Carbon (high)](../site/models/gemini-4-carbon-high/index.html) | 88.92% | 84.24% |
 | [Kimi 3.1 Pro (max)](../site/models/kimi-3.1-pro-max/index.html) | 91.14% | 68.03% |
 | [Gemini 4 Argon (high)](../site/models/gemini-4-argon/index.html) | 83.13% | 69.78% |
-| [DeepSeek v4.1 Flash (max)](../site/models/deepseek-v4.1-flash-1017/index.html) | 76.64% | 57.36% |
+| [DeepSeek v4.1 Flash `1017`](../site/models/deepseek-v4.1-flash-1017/index.html) | 76.64% | 57.36% |
 | [Gemini 3.8 Flash (high)](../site/models/gemini-3.8-flash-high/index.html) | 65.28% | 38.79% |
 | [GLM 5.3 (max)](../site/models/glm-5.3-max/index.html) | 69.48% | 32.44% |
 

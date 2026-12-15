@@ -9,6 +9,19 @@ window.MG = (() => {
  const modes=Object.fromEntries(d.display_score_modes.map(m=>[m.id,m]));
  const el=id=>document.getElementById(id), f=v=>v==null?'—':Number(v).toFixed(2);
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
+ const compactModelLabel=model=>model.snapshot?(model.short_label||model.label):model.label;
+ const fullModelLabel=model=>model.full_label&&model.snapshot?`${model.full_label} · ${model.snapshot}`:model.label;
+ const labelEffort=label=>label.match(/\(([a-z]+)\)$/i)?.[1].toLowerCase();
+ function appendModelSnapshot(element,model){
+  if(!model?.snapshot)return;
+  element.title=fullModelLabel(model);
+  const snapshot=node('span',model.snapshot,'model-snapshot');
+  const effort=model.full_label&&labelEffort(model.full_label);
+  if(!effort){element.append(' ',snapshot);return;}
+  const tags=node('span',null,'model-snapshot-stack');
+  tags.append(node('span',effort,'model-effort'),' ',snapshot);
+  element.append('\u00a0',tags);
+ }
  const deliveryLegendId='delivery-stripe-label';
  const deliveryGaps=new Map();
  if(d.benchmark_version==='1.4.1'){
@@ -53,8 +66,8 @@ window.MG = (() => {
  const releases=new Map(filterModels.map(model=>[model.id,modelRelease(model)]));
  const effortById=new Map(filterModels.map(model=>{
   const suffix=model.id.split('-').at(-1);
-  const labelEffort=model.label.match(/\(([a-z]+)\)$/i)?.[1].toLowerCase();
-  return [model.id,efforts.includes(suffix)?suffix:efforts.includes(labelEffort)?labelEffort:null];
+  const effort=labelEffort(model.full_label||model.label);
+  return [model.id,efforts.includes(suffix)?suffix:efforts.includes(effort)?effort:null];
  }));
  const effortChoices=efforts.filter(effort=>[...effortById.values()].includes(effort));
  if([...effortById.values()].includes(null))effortChoices.push('unlabelled');
@@ -142,7 +155,7 @@ window.MG = (() => {
   });
  }
  const knownValue=v=>v.display_exact_only?v.exact:v.exact??((v.coverage.adjudicated>0||v.confirmed)?v.confirmed:null);
- const short=m=>m.short_label||(m.id.startsWith('terra')?'Terra':m.id.startsWith('deepseek')?'DeepSeek':m.id.startsWith('gemini')?'Gemini':m.label);
+ const short=m=>m.snapshot?m.label:m.short_label||(m.id.startsWith('terra')?'Terra':m.id.startsWith('deepseek')?'DeepSeek':m.id.startsWith('gemini')?'Gemini':m.label);
  const conditionLabel=()=> '规则允许的最终成绩';
  function table(id,headers,rows){const t=el(id);t.replaceChildren();const h=t.createTHead().insertRow();headers.forEach(s=>{const c=node('th',s);c.scope='col';h.append(c)});const b=t.createTBody();rows.forEach(v=>{const r=b.insertRow();v.forEach(s=>{const c=r.insertCell();if(s instanceof Node)c.append(s);else c.textContent=s;if(typeof s==='string'&&s.startsWith('-'))c.className='negative'})});return t}
  function points(m,id,weight){
@@ -197,6 +210,6 @@ window.MG = (() => {
   window.addEventListener('mg:updated',()=>{refreshModelLinks();renderKey=signature()});
   update();
  }
- return {d,state,modes,presentationDefaultScore,presentationScoreOrder,scorePreference,el,f,node,result,headline,compareScores,compareModelOrder,rankedScores,knownValue,short,conditionLabel,table,points,href,refreshModelLinks,download,taskValue,start,
+ return {d,state,modes,presentationDefaultScore,presentationScoreOrder,scorePreference,el,f,node,compactModelLabel,fullModelLabel,appendModelSnapshot,result,headline,compareScores,compareModelOrder,rankedScores,knownValue,short,conditionLabel,table,points,href,refreshModelLinks,download,taskValue,start,
   filterEnabled,filterModels,effortChoices,modelSelection,modelVisible,deliveryLegendId,markDelivery,appendDeliveryBadge};
 })();

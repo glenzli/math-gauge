@@ -12,7 +12,7 @@ import shutil
 from tempfile import NamedTemporaryFile
 
 from math_gauge import local_edition as local
-from scripts.results_editions import chart_scenes
+from scripts.results_editions import chart_scenes, edition_loader_source
 from scripts.results_rankings import category_rankings, published_value
 from scripts.render_results_site import render_category_board, selected_result
 
@@ -230,7 +230,7 @@ def build(reg, roots, destination):
         status=dict(zh='', en='')), **retained})
     config_raw = json.dumps(config, ensure_ascii=False).replace('</', '<\\/')
     shell = CONFIG.sub(lambda m: m[1] + config_raw + m[3], shell)
-    loader = _asset(dest, 'edition-loader', (templates / 'edition-loader.js').read_bytes())
+    loader = _asset(dest, 'edition-loader', edition_loader_source(templates).encode())
     shell = re.sub(r'assets/versioned/edition-loader\.[a-f0-9]+\.js', loader, shell)
     edition = dest / 'versions' / view['edition']
     downloads = edition / 'downloads'

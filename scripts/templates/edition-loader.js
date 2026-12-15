@@ -2,6 +2,7 @@
 (() => {
  'use strict';
  const CONFIG_SCHEMA='math-gauge.edition-view-config/v1',DATA_SCHEMA='math-gauge.edition-page-data/v1';
+ const modelSnapshots=/* model snapshots */{};
  const versionPattern=/^\d+\.\d+\.\d+$/,hashPattern=/^[a-f0-9]{64}$/;
  const own=(value,key)=>Object.prototype.hasOwnProperty.call(value,key);
  const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -170,10 +171,38 @@
    return pending;
   }finally{closed=true;window.MGEditionData=()=>false}
  }
+ function applyModelSnapshots({data,supplemental}){
+  const identity=id=>own(modelSnapshots,id)?modelSnapshots[id]:null;
+  function updateLabels(value){
+   if(Array.isArray(value)){value.forEach(updateLabels);return;}
+   if(!object(value))return;
+   const model=identity(value.id??value.model_id);
+   if(model&&typeof value.label==='string'){
+    value.label=`${model.short_label} · ${model.snapshot}`;
+    if(own(value,'short_label'))value.short_label=value.label;
+   }
+   Object.values(value).forEach(updateLabels);
+  }
+  updateLabels(data);updateLabels(supplemental);
+  const tables=[data.models,supplemental['cost-reference-data']?.models,supplemental['timing-reference-data']?.models];
+  for(const rows of tables){
+   if(!Array.isArray(rows))continue;
+   for(const row of rows){
+    const model=identity(row?.id??row?.model_id);
+    if(model&&typeof row.label==='string')Object.assign(row,model);
+   }
+  }
+  const model=identity(config.page.split('/')[1]);
+  if(model&&data.model_detail){
+   data.model_detail.label=model.full_label;
+   data.model_detail.snapshot=model.snapshot;
+  }
+ }
  function install(envelope){
   const base=envelope.data.ui_base_edition;
   require(base===undefined||typeof base==='string'&&own(config.versions,base),'payload-identity');
   renderEdition=base||envelope.edition;
+  if(Object.keys(modelSnapshots).length)applyModelSnapshots(envelope);
   const primary=jsonNode('data'),supplemental=[];
   for(const [id,value]of Object.entries(envelope.supplemental)){
    require(/^[a-z][a-z0-9-]*-data$/.test(id),'invalid-supplemental');

@@ -47,7 +47,7 @@
 | Astra 6.2 (max) | 9.71 | 16.07 | 28/28 |
 | Astra 6.2 (xHigh) | 9.14 | 12.50 | 28/28 |
 | dot-underlying-model-20261108 | — | 10.71–14.29 | 27/28 |
-| DeepSeek v4.1 Flash (max) | 5.14 | 8.04 | 28/28 |
+| DeepSeek v4.1 Flash (max) · 1017 | 5.14 | 8.04 | 28/28 |
 | Terra 6.1 (xhigh) | 9.71 | 7.14 | 28/28 |
 | Kimi 3.1 Pro (max) | 6.29 | 3.57 | 28/28 |
 

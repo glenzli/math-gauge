@@ -374,7 +374,9 @@
   rank.href=href('../../index.html#leaderboard');crumb.append(rank);
   const intro=node('div',null,'intro'), heading=node('div');
   const edition=node('div','MATH GAUGE · v'+d.benchmark_version,'eyebrow');
-  heading.append(edition,node('h1',detail.label));intro.append(heading);
+  const name=node('h1',detail.label);
+  if(detail.snapshot)name.append(' ',node('span',detail.snapshot,'model-snapshot'));
+  heading.append(edition,name);intro.append(heading);
 
   const score=panel('detail-edition-scores',t('当前成绩','Edition scores'));
   const metrics=node('div',null,'detail-score-metrics');

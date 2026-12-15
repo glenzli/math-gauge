@@ -13,6 +13,7 @@ import re
 import statistics
 from math_gauge.editions import result_archive, source_edition
 from math_gauge.evidence_retention import is_file, iter_files, read_bytes, read_json
+from scripts.results_presentation import MODEL_SNAPSHOTS, snapshot_label
 
 
 CASES = (
@@ -285,6 +286,11 @@ def render_panel(data, *, link_prefix=""):
     value = copy.deepcopy(data)
     value["link_prefix"] = link_prefix
     value["data_link"] = "data.json" if link_prefix else "downloads/timing-reference.json"
+    if link_prefix:
+        for model in value['models']:
+            identity = MODEL_SNAPSHOTS.get(model['id'])
+            if identity is not None:
+                model['label'] = snapshot_label(identity)
     payload = json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace("&", "\\u0026")
     template = (Path(__file__).parent / "templates/timing-reference.html").read_text()
     return template.replace("@@TIMING_DATA@@", payload)

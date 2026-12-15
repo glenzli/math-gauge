@@ -3,20 +3,71 @@ import copy
 from scripts.results_harness import scoped_harness_notes
 
 SCHEMA = "math-gauge.browser-presentation/v1"
+MODEL_SNAPSHOTS = {
+    'deepseek-v4.1-flash-1017': {
+        'short_label': 'DeepSeek v4.1 Flash', 'snapshot': '1017',
+        'full_label': 'DeepSeek v4.1 Flash (max)',
+    },
+}
 
 
-def display_model_names(value):
-    """Apply current display aliases without rewriting frozen source datasets."""
+def snapshot_label(identity):
+    return f"{identity['short_label']} · {identity['snapshot']}"
+
+
+def display_model_names(value, *, edition=None):
+    """Project display aliases and snapshot labels from retained model identities."""
     if isinstance(value, list):
-        return [display_model_names(item) for item in value]
+        return [display_model_names(item, edition=edition) for item in value]
     if isinstance(value, dict):
-        view = {key: display_model_names(item) for key, item in value.items()}
-        if view.get('id', view.get('model_id')) == 'dot-underlying-model-20261108':
+        edition = edition or value.get('edition', value.get('benchmark_version'))
+        view = {key: display_model_names(item, edition=edition) for key, item in value.items()}
+        model_id = view.get('id', view.get('model_id'))
+        if model_id == 'dot-underlying-model-20261108':
             for key in ('label', 'short_label', 'model_label'):
                 if key in view:
                     view[key] = 'Dot (261108)'
+        if edition == '1.4.1':
+            identity = MODEL_SNAPSHOTS.get(model_id)
+            if identity is not None and 'label' in view:
+                view['label'] = snapshot_label(identity)
+                if 'short_label' in view:
+                    view['short_label'] = view['label']
+            models = view.get('models')
+            if view.get('benchmark_version') == edition and isinstance(models, list):
+                for model in models:
+                    if isinstance(model, dict) and 'label' in model:
+                        identity = MODEL_SNAPSHOTS.get(model.get('id', model.get('model_id')))
+                        if identity is not None:
+                            model.update(identity)
+            detail = view.get('data', {}).get('model_detail') if 'page' in view else None
+            if detail is not None:
+                path = view['page'].split('/')
+                if len(path) == 3 and path[0] == 'models' and path[1] in MODEL_SNAPSHOTS:
+                    identity = MODEL_SNAPSHOTS[path[1]]
+                    detail.update(label=identity['full_label'], snapshot=identity['snapshot'])
         return view
     return value
+
+
+def display_model_name_html(page, document):
+    """Label the shared page text left after data is registered separately."""
+    if page == 'index.html':
+        for identity in MODEL_SNAPSHOTS.values():
+            document = document.replace(identity['full_label'], snapshot_label(identity))
+        return document
+    parts = page.split('/')
+    if len(parts) < 3 or parts[0] != 'models' or parts[1] not in MODEL_SNAPSHOTS:
+        return document
+    identity = MODEL_SNAPSHOTS[parts[1]]
+    full = identity['full_label']
+    short = snapshot_label(identity)
+    if len(parts) == 3:
+        return document.replace(f'<h1>{full}</h1>',
+            f'<h1>{full} <span class="model-snapshot">{identity["snapshot"]}</span></h1>').replace(
+            f'<title>{full} · Math Gauge</title>', f'<title>{short} · Math Gauge</title>')
+    return document.replace(f'>{full}</a>', f'>{short}</a>').replace(
+        f'<p class="subtitle">{full} · ', f'<p class="subtitle">{short} · ')
 
 
 def pick(value, keys):
@@ -47,7 +98,7 @@ def result_view(result, *, model_page=False):
 
 
 def model_view(model, *, model_page=False):
-    view = pick(model, ("id", "label", "short_label", "theme", "logo", "harness_display_name",
+    view = pick(model, ("id", "label", "short_label", "snapshot", "full_label", "theme", "logo", "harness_display_name",
                         "fully_evaluated", "answer_delivery", "evaluation_progress", "display_order", "ranking_values", "ranking_complete",
                         "presentation_eligibility", "neutral_revision_delta"))
     view["harness"] = pick(model.get("harness"), ("name",))

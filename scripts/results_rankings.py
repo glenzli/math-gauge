@@ -28,7 +28,7 @@ def published_value(value, precision=PUBLISHED_PRECISION):
 
 def model_display_key(model):
     """Group vendor and series, then order named versions and configurations."""
-    label = model.get('label', model['id'])
+    label = model.get('full_label') or model.get('label', model['id'])
     provider = (model.get('logo') or {}).get('label', '').casefold()
     base, separator, suffix = label.rpartition(' (')
     effort = suffix[:-1].casefold() if separator and suffix.endswith(')') else ''

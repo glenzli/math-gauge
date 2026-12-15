@@ -8,8 +8,9 @@ import re
 
 from math_gauge.scoring import (score_first_submission, score_retested_local_proofs,
                                 score_reweighted_supporting_research)
-from scripts.results_editions import chart_scenes, relative
+from scripts.results_editions import LOADER_SCRIPT, chart_scenes, edition_loader_source, relative
 from scripts.results_eligibility import mark_withdrawals, withdrawn_models
+from scripts.results_presentation import display_model_name_html, display_model_names
 from scripts.results_publication import DisplayAssets, atomic_write, digest
 from scripts.results_privacy import display_data, display_html
 from scripts.results_rankings import category_rankings, set_published_scores
@@ -288,7 +289,12 @@ def edition_page_files(page, envelope, document, *, controllers=None):
         f'data/editions/{EDITION}/' + page.removesuffix('.html') + '.json': body + '\n',
         asset: 'window.MGEditionData(' + literal(key) + ',' + body + ');\n',
     }
-    document = display_html(page, document)
+    document = display_model_name_html(page, display_html(page, document))
+    assets = DisplayAssets(files)
+    templates = Path(__file__).with_name('templates')
+    if LOADER_SCRIPT.search(document):
+        loader = assets.add('assets/edition-loader.js', edition_loader_source(templates))
+        document = LOADER_SCRIPT.sub(lambda match: match[1] + relative(page, loader) + match[2], document)
     matched = CONFIG.search(document)
     if matched is None:
         raise ValueError('The shared edition configuration is missing')
@@ -304,8 +310,6 @@ def edition_page_files(page, envelope, document, *, controllers=None):
     for src in configuration['scripts']:
         site_path = posixpath.normpath(posixpath.join(posixpath.dirname(page), src))
         scripts.append(relative(page, controllers[site_path]) if site_path in controllers else src)
-    assets = DisplayAssets(files)
-    templates = Path(__file__).with_name('templates')
     if page == 'index.html':
         cost_pattern = r'assets/versioned/cost-reference\.[a-f0-9]{12}\.js'
         if envelope['supplemental'].get('cost-reference-data', {}).get('score_groups'):
@@ -335,6 +339,7 @@ def edition_page_files(page, envelope, document, *, controllers=None):
 
 def edition_files(home, details, site, *, controllers=None):
     """Create versioned registrations, score downloads and navigation entries."""
+    home = display_model_names(home, edition=EDITION)
     data = home['data']
     controllers = controllers or {}
     files = {'versions/' + EDITION + '/data.json': literal(data) + '\n'}
@@ -346,7 +351,7 @@ def edition_files(home, details, site, *, controllers=None):
         if mid in first_submissions:
             envelope = deepcopy(envelope)
             envelope['data']['model_detail']['first_submission'] = first_submissions[mid]
-        model_pages[f'models/{mid}/index.html'] = envelope
+        model_pages[f'models/{mid}/index.html'] = display_model_names(envelope, edition=EDITION)
     home_document = (site / 'index.html').read_text()
     stylesheet = PROFILE_STYLESHEET.search(home_document)
     if details and stylesheet is None:

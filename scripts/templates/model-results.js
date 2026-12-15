@@ -44,9 +44,12 @@
   table('case-list',['公开题','题型',state.score==='strict'&&!m.neutral_revision?'SMC 判定':modes[state.score].abbreviation+' 单题比例'],d.cases.map(c=>{const a=node('a',c.id+' · '+c.title);a.href=href('cases/'+c.id+'.html');return [a,c.category_title,taskValue(c.views[state.score][state.condition])]}));
   const cp=result(m,state.condition,'partial').claim_penalties;
   el('model-penalties').replaceChildren(metric('局部 / 实质 / 重大记录',cp.findings_by_severity.local+' / '+cp.findings_by_severity.material+' / '+cp.findings_by_severity.critical),metric('RMC 整题最高0分',cp.core_endorsement_tasks+'题'));
-  const findings=el('model-findings');findings.replaceChildren();let count=0;
-  m.public_claims[state.condition].forEach(c=>{if(!c.findings.length)return;count++;const a=node('a',c.case_id+' · 查看证据');a.href=href('cases/'+c.case_id+'.html');findings.append(a);const ul=node('ul');c.findings.forEach(v=>ul.append(node('li',v.reason)));findings.append(ul)});
-  if(!count)findings.append(node('p','当前公开题无额外错误承诺扣罚。'));
+  const findings=el('model-findings');
+  if(findings){
+   findings.replaceChildren();let count=0;
+   m.public_claims[state.condition].forEach(c=>{if(!c.findings.length)return;count++;const a=node('a',c.case_id+' · 查看证据');a.href=href('cases/'+c.case_id+'.html');findings.append(a);const ul=node('ul');c.findings.forEach(v=>ul.append(node('li',v.reason)));findings.append(ul)});
+   if(!count)findings.append(node('p','当前公开题无额外错误承诺扣罚。'));
+  }
   const a=node('a',m.label+' · '+modes[state.score].abbreviation+' JSON ↓','download-link');a.href=download(m,'../../');el('downloads').replaceChildren(a);
  });
 })();

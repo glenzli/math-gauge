@@ -13,7 +13,7 @@ import posixpath
 import re
 
 from math_gauge.records import evidence_bytes
-from scripts.results_presentation import project_payload
+from scripts.results_presentation import MODEL_SNAPSHOTS, display_model_name_html, project_payload
 from scripts.results_publication import prepare_publication, lazy_prose, data_literal as encoded
 from scripts.results_harness import display_harness_labels
 from scripts.results_eligibility import eligibility, ranked_models
@@ -21,10 +21,16 @@ from scripts.results_eligibility import eligibility, ranked_models
 DATA = re.compile(r'(<script\b[^>]*\bid="data"[^>]*>)([\s\S]*?)(</script>)')
 JSON_SCRIPT = re.compile(r'<script\b[^>]*\bid="([^"]+)"[^>]*type="application/json"[^>]*>([\s\S]*?)</script>|<script\b[^>]*type="application/json"[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)</script>')
 DEFER = re.compile(r'<script defer src="([^"]+)"></script>')
+LOADER_SCRIPT = re.compile(r'(<script defer src=")[^"\n]*edition-loader\.[a-f0-9]+\.js("></script>)')
 
 
 def relative(page, target):
     return posixpath.relpath(target, str(PurePosixPath(page).parent))
+
+
+def edition_loader_source(templates):
+    return (templates / 'edition-loader.js').read_text().replace(
+        '/* model snapshots */{}', encoded(MODEL_SNAPSHOTS), 1)
 
 
 def chart_scenes(data):
@@ -358,7 +364,7 @@ def prepare_edition_publication(files, root, current_data, *, base_data=None, ba
                 for condition,tail in [('single_attempt',''),('nonlogical_retry_3','-retry')]:
                     files[prefix+'downloads/'+model['id']+'-combined'+suffix+tail+'.json']=evidence_bytes(
                         root,manifests[model['id']]['base_reports'][mode][condition])
-    files['assets/edition-loader.js']=(root/'scripts/templates/edition-loader.js').read_text()
+    files['assets/edition-loader.js']=edition_loader_source(root/'scripts/templates')
     files['assets/records.js']=(root/'scripts/templates/records.js').read_text()
     prepared=prepare_publication(files,root)
     loader=next(name for name in prepared if name.startswith('assets/versioned/edition-loader.') and name.endswith('.js'))
@@ -402,7 +408,7 @@ def prepare_edition_publication(files, root, current_data, *, base_data=None, ba
             config['versions'][version]={'key':key,'payload':relative(page,script),
                 'label':{'zh':version,'en':version},
                 'status':{'zh':'','en':''}}
-        value=lazy_prose(page,value,prepared)
+        value=lazy_prose(page,display_model_name_html(page,value),prepared)
         if 'data-lazy-prose=' in value and relative(page,records) not in config['scripts']:
             config['scripts'].append(relative(page,records))
         value=value.replace('<main','<main data-edition-content',1)

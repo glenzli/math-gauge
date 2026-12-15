@@ -12,7 +12,7 @@
 | Claude Opus 5.5 (xHigh) | 17 | 6 | 35.3% |
 | Claude Sonnet 5.5 (max) | 17 | 9 | 52.9% |
 | Kimi 3.1 Pro (max) | 19 | 8 | 42.1% |
-| DeepSeek v4.1 Flash (max) | 26 | 1 | 3.8% |
+| DeepSeek v4.1 Flash (max) · 1017 | 26 | 1 | 3.8% |
 | Gemini 4 Neon (xHigh) | 18 | 2 | 11.1% |
 | Astra 6.2 (max) | 7 | 7 | 100% |
 | Astra 6.2 (xHigh) | 9 | 8 | 88.9% |

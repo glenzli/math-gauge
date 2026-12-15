@@ -121,7 +121,8 @@
    }
    const label=node('label',null,'model-filter-option'),input=node('input');input.type='checkbox';input.value=model.id;
    const group=groups.get(brand);
-   label.append(input,node('span',model.label));group.fieldset.append(label);group.items.push({model,label,input});
+   const name=node('span',MG.compactModelLabel(model));MG.appendModelSnapshot(name,model);
+   label.append(input,name);group.fieldset.append(label);group.items.push({model,label,input});
    input.addEventListener('change',()=>changeModels([model.id],input.checked));
   }
   const providers=[...groups.values()].sort((a,b)=>b.items.length-a.items.length);
@@ -152,7 +153,7 @@
    clear.textContent=query?text('取消所选结果','Clear results'):text('清空','Clear');
    for(const [brand,group] of groups){
     for(const {model,label,input} of group.items){
-     const key=(brand+' '+model.id+' '+model.label).toLowerCase();
+     const key=(brand+' '+model.id+' '+MG.fullModelLabel(model)+' '+model.label).toLowerCase();
      label.hidden=!words.every(word=>key.includes(word));input.checked=selection.custom.has(model.id);
     }
     const visible=shown(group.items),checked=visible.filter(id=>selection.custom.has(id)).length;
@@ -253,8 +254,15 @@
    }
   });
   let previous=null;
-  models.forEach(model=>{const row=rows.get(model.id),next=previous?previous.nextElementSibling:chart.firstElementChild;
-   if(row!==next)chart.insertBefore(row,next);previous=row});
+  models.forEach(model=>{
+   const row=rows.get(model.id),next=previous?previous.nextElementSibling:chart.firstElementChild;
+   if(row!==next)chart.insertBefore(row,next);previous=row;
+   if(id==='chart-groups'||!model.snapshot) return;
+   const name=row.querySelector('.chart-model > div > :is(span,a), .gap-model-label > div > span');
+   if(name&&!name.querySelector('.model-snapshot')){
+    name.textContent=MG.compactModelLabel(model);MG.appendModelSnapshot(name,model);
+   }
+  });
  }
  function auxiliaryCharts(){
   const gap=Object.fromEntries(d.gap_diagnostics.tables.find(t=>t.id===chartSort.gap).rows.map(r=>[r.model_id,r.value]));
@@ -269,7 +277,7 @@
  function modelLink(m,score=state.score){
   if(m.local_component_only)return node('span',m.label,'model-name');
   const target='models/'+m.id+'/index.html';
-  const a=node('a',m.label,'model-name');a.href=href(m.local_score_download?target+'?score='+score:target);
+  const a=node('a',MG.compactModelLabel(m),'model-name');a.href=href(m.local_score_download?target+'?score='+score:target);
   if(m.local_score_download&&!document.querySelector('meta[name="math-gauge-model-details"]'))return a;
   const u=new URL(a.href);u.searchParams.set('score',score);a.href=u.href;
   return a;
@@ -278,8 +286,10 @@
   const link=modelLink(model),icon=node('img',null,'provider-logo');
   icon.src=model.logo.data_url;icon.alt='';
   const copy=node('div',null,'board-model-copy');
-  copy.append(node('span',model.label,'board-model-label'));
-  link.classList.add('board-model-link');link.setAttribute('aria-label',model.label);
+  const name=node('span',MG.compactModelLabel(model),'board-model-label');
+  MG.appendModelSnapshot(name,model);copy.append(name);
+  link.classList.add('board-model-link');
+  link.setAttribute('aria-label',MG.fullModelLabel(model));
   link.replaceChildren(icon,copy);
   return {link,copy};
  }
@@ -336,7 +346,7 @@
      cell.title=(state.lang==='en'?'Overall score interval ':'总分区间 ')+f(score.lower)+'–'+f(score.upper)+' / '+score.active_capacity;
     }
    });
-   const a=node('a','详细评测 →','record-link');a.href=name.href;a.setAttribute('aria-label',m.label+' 详细评测');row.insertCell().append(a);
+   const a=node('a','详细评测 →','record-link');a.href=name.href;a.setAttribute('aria-label',MG.fullModelLabel(m)+' 详细评测');row.insertCell().append(a);
   });
  }
  function firstSubmissionRanking(){
@@ -453,7 +463,10 @@
    const leadingRank=items.find(item=>item.rank!=null)?.rank;
    items.forEach(item=>{
     const m=byId[item.model_id],r=t.tBodies[0].insertRow();r.insertCell().textContent=item.rank??'—';
-    const modelCell=r.insertCell();modelCell.append(modelLink(m,score));MG.appendDeliveryBadge(modelCell,m.id);
+    const modelCell=r.insertCell(),name=modelLink(m,score);
+    MG.appendModelSnapshot(name,m);
+    if(m.snapshot)name.setAttribute('aria-label',MG.fullModelLabel(m));
+    modelCell.append(name);MG.appendDeliveryBadge(modelCell,m.id);
     r.classList.toggle('rank-leader',item.rank!=null&&item.rank===leadingRank);
     if(categoryHarness){const harness=r.insertCell();harness.className='category-harness';harness.textContent=harnessName(m);}
     for(const axis of parts)for(const mode of d.display_score_modes){
@@ -510,7 +523,10 @@
    n.hidden=n.closest('.run-history-snapshot')?d.benchmark_version==='1.2.0'&&!historyIds.has(n.dataset.modelNote):!(n.closest('[data-board="initiative"]')?initiativeIds:visibleIds).has(n.dataset.modelNote);
   });
   const selected=modes[state.score];el('leaderboard-desc').textContent='公开＋私有 · 按'+selected.abbreviation+'排序 · 满分100';el('score-explanation').textContent={capability:'累计有效数学成果。',partial:'按有效成果计分，扣除错误、回退和误报。',strict:'整题及规定自查轨迹全部达标才计分。'}[state.score];
-  el('downloads').replaceChildren(...visibleModels().sort(compareModelOrder).map(m=>{const a=node('a',short(m)+' · JSON ↓','download-link');a.href=download(m);return a}));
+  el('downloads').replaceChildren(...visibleModels().sort(compareModelOrder).map(m=>{
+   const a=node('a',m.snapshot?MG.compactModelLabel(m):short(m),'download-link');MG.appendModelSnapshot(a,m);
+   a.append(' · JSON ↓');a.href=download(m);return a;
+  }));
  });
  let firstSubmissionView;
  function updateFirstSubmission(){

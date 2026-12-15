@@ -30,7 +30,7 @@
 | Gemini 4 Hydrogen (xhigh) | 91.67 | 47.92 |
 | Gemini 4 Argon (high) | 88.57 | 37.92 |
 | Kimi 3.1 Pro (max) | 84.17 | 43.67 |
-| DeepSeek v4.1 Flash (max) | 74.29 | 25.83 |
+| DeepSeek v4.1 Flash (max) · 1017 | 74.29 | 25.83 |
 | Gemini 3.8 Flash (high) | 64.40 | 13.75 |
 | GLM 5.3 (max) | 43.45–44.88 | 14.08–24.08 |
 

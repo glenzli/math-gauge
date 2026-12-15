@@ -318,7 +318,13 @@
  };
  const brand=m=>m.theme.color||m.theme.ink||'#556f98';
  const modelOrder=(a,b)=>window.MG?.compareModelOrder?.(a.model_id,b.model_id)??a.model_id.localeCompare(b.model_id);
- function link(m){const a=node('a',m.label);a.title=m.label;const target='models/'+encodeURIComponent(m.model_id)+'/index.html?lang='+lang+'&score='+mode;const url=new URL(window.MG?MG.href(target):target,document.baseURI);url.searchParams.set('score',mode);a.href=url.href;return a}
+ function link(m){
+  const a=node('a',window.MG?.compactModelLabel?.(m)??m.label);a.title=m.label;
+  window.MG?.appendModelSnapshot?.(a,m);
+  const target='models/'+encodeURIComponent(m.model_id)+'/index.html?lang='+lang+'&score='+mode;
+  const url=new URL(window.MG?MG.href(target):target,document.baseURI);
+  url.searchParams.set('score',mode);a.href=url.href;return a;
+ }
  function icon(m){const img=node('img');img.src=m.logo.data_url;img.alt='';return img}
  const costColumns=currentGroups?{total:['total','total'],open:['openTasks','openTasks'],directed:['directedTasks','directedTasks']}
   :{total:['total','total'],open_proofs:['openSort','openProofs'],other_tasks:['otherSort','otherTasks']};
@@ -680,8 +686,9 @@
    const timingName=currentGroups?t(timeLabels[scope])+' / '+t('minutes'):t('timeLabel');
    const coverage=timeCoverage(m,scope);
    const note=referenceCostNote(m,compactCosts);
-   tooltip.textContent=axis==='tokens'?[m.label,state.delivery,tokenDetails(m),score].join('\n'):
-    m.label+'\n'+state.delivery+'\n'+t(costLabels[scope])+' '+costText(priced)+'\n'+score+
+   const name=window.MG?.fullModelLabel?.(m)??m.label;
+   tooltip.textContent=axis==='tokens'?[name,state.delivery,tokenDetails(m),score].join('\n'):
+    name+'\n'+state.delivery+'\n'+t(costLabels[scope])+' '+costText(priced)+'\n'+score+
     (timeValue(m,scope)==null?'':'\n'+timingName+' '+timeText(m,scope)+
      (coverage?' · '+timingCoverageLabel(coverage):''))+
     (!compactCosts&&priced?.estimate_range_usd?'\n'+t('range')+' '+priced.estimate_range_usd.map(money).join('–'):

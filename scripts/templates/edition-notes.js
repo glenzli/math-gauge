@@ -298,7 +298,7 @@
   const board=document.getElementById('leaderboard');
   if(!board)return;
   const notes=[
-   ['deepseek-v4.1-flash-1017','DeepSeek v4.1 Flash',text(
+   ['deepseek-v4.1-flash-1017','DeepSeek v4.1 Flash · 1017',text(
     '在 DSH 上多次未交卷，换用 Pi Agent 后交卷率无明显改善。总榜采用 Codex 成绩。',
     'Several DeepSeek Harness (DSH) runs ended without a submission. Pi Agent showed no clear improvement in the submission rate, so the leaderboard uses Codex results.')],
    ['minimax-m4-max','MiniMax M4',text(
@@ -314,8 +314,11 @@
    board.querySelector(':scope > .table-wrap').after(panel);
   }
   panel.hidden=!notes.length;
-  panel.replaceChildren(...notes.map(([,name,copy])=>{
-   const note=node('p');note.append(node('strong',name),' · ',copy);return note;
+  panel.replaceChildren(...notes.map(([id,name,copy])=>{
+   const row=d.models.find(model=>model.id===id);
+   const note=node('p'),model=node('strong',row?.snapshot?MG.compactModelLabel(row):name);
+   MG.appendModelSnapshot?.(model,row);
+   note.append(model,' · ',copy);return note;
   }));
  }
  function render(){

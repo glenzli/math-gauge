@@ -5,12 +5,12 @@ import json
 from pathlib import Path
 import re
 
+from scripts.results_editions import LOADER_SCRIPT, edition_loader_source
 from scripts.results_publication import DisplayAssets, atomic_write, digest
 
 
 CONFIG = re.compile(r'(<script\b[^>]*\bid="edition-config"[^>]*>)([\s\S]*?)(</script>)')
 REGISTRATION = re.compile(r'window\.MGEditionData\("([a-f0-9]{64})",([\s\S]+)\);\s*\Z')
-LOADER = re.compile(r'(<script defer src=")[^"\n]*edition-loader\.[a-f0-9]+\.js("></script>)')
 
 
 def json_bytes(value):
@@ -47,7 +47,7 @@ def project(root, policy_path):
     pages = ['index.html', *(f'models/{model_id}/index.html' for model_id in model_ids)]
     files = {}
     assets = DisplayAssets(files)
-    loader = assets.add('assets/edition-loader.js', (root / 'scripts/templates/edition-loader.js').read_bytes())
+    loader = assets.add('assets/edition-loader.js', edition_loader_source(root / 'scripts/templates'))
     guide = assets.add('assets/edition-notes.js', (root / 'scripts/templates/edition-notes.js').read_bytes())
     sources = {}
 
@@ -86,7 +86,8 @@ def project(root, policy_path):
             config['scripts'][config['scripts'].index(notes)] = guide
         document = CONFIG.sub(lambda match: match[1] + json.dumps(config, ensure_ascii=False, separators=(',', ':')) + match[3],
                               document, count=1)
-        document, replacements = LOADER.subn(lambda match: match[1] + assets.relative(page, loader) + match[2], document)
+        document, replacements = LOADER_SCRIPT.subn(
+            lambda match: match[1] + assets.relative(page, loader) + match[2], document)
         if replacements != 1:
             raise ValueError(f'Expected one edition loader in {page}')
         files[page] = document.encode()

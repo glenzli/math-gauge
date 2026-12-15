@@ -166,7 +166,8 @@
    row.style.setProperty('--model-ink',model.theme.ink);
    row.setAttribute('role','group');row.setAttribute('aria-label',model.label);
    const identity=node('div',null,'timing-model'),img=node('img');img.src=model.logo.data_url;img.alt=model.logo.label;
-   const name=node('div'),link=node('a',model.label);const modelPath=data.link_prefix+'models/'+encodeURIComponent(model.id)+'/index.html?lang='+state.lang+'&score=partial';link.href=window.MG?MG.href(modelPath):modelPath;
+   const name=node('div'),link=node('a',window.MG?.compactModelLabel?.(model)??model.label);const modelPath=data.link_prefix+'models/'+encodeURIComponent(model.id)+'/index.html?lang='+state.lang+'&score=partial';link.href=window.MG?MG.href(modelPath):modelPath;
+   window.MG?.appendModelSnapshot?.(link,model);
    name.append(link,node('span',model.harness,'timing-harness'));
    const notes=node('div',null,'timing-run-notes');
    if(!grouped){
@@ -176,7 +177,7 @@
     if(dailyStatus.text)notes.append(node('span',t('everyday')+' · '+dailyStatus.text,dailyStatus.failed?'fail':''));
    }
    const description=[model.harness,...[...notes.children].map(n=>n.textContent)].join('\n');
-   identity.title=model.label+'\n'+description;link.title=identity.title;row.setAttribute('aria-description',description);
+   identity.title=(window.MG?.fullModelLabel?.(model)??model.label)+'\n'+description;link.title=identity.title;row.setAttribute('aria-description',description);
    if(deliveryMarks)window.MG.markDelivery(row,model.id);
    if(!grouped)name.append(notes);
    identity.append(img,name);row.append(identity);

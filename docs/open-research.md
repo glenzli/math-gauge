@@ -47,7 +47,7 @@ The table follows the current1.2.0 cohort and compares two research traits witho
 | Claude Opus 5.5 (max) | 90.00 | 90.00 | 29.29 |
 | Claude Opus 5.5 (xHigh) | 90.00 | 90.00 | 26.43 |
 | Claude Sonnet 5.5 (max) | 90.00 | 92.00 | 24.29 |
-| DeepSeek v4.1 Flash (max) | 80.00 | 83.00 | 6.43 |
+| DeepSeek v4.1 Flash (max) · 1017 | 80.00 | 83.00 | 6.43 |
 | Gemini 4 Neon (xHigh) | 90.00 | 90.00 | 29.05 |
 | Gemini 4 Carbon (high) | 90.00 | — | 15.00 |
 | Gemini 4 Carbon (medium) | 90.00 | — | 17.86 |
