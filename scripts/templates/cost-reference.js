@@ -43,7 +43,7 @@
   const value=referenceCostAmount(model);
   if(value==null)return '—';
   const qualifier=model.display_recorded_total?'':model.status==='partial'?'≥ ':!compact&&model.status==='estimated'?'≈ ':'';
-  const footnote=marker??referenceCostNote(model,compact)?.marker??'';
+  const footnote=marker??(model.status==='partial'&&model.display_recorded_total?'*':referenceCostNote(model,compact)?.marker??'');
   return qualifier+'$'+value.toLocaleString(language==='en'?'en-US':'zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})+footnote;
  }
  function costNoteRows(models,language='zh',compact=false){
@@ -275,6 +275,11 @@
   if(!retries||tokenResource(model,'total')?.complete!==false)return null;
   return modelUsageNotes.get(model.model_id)??(model.total_usd==null?null:recordedUsageNote);
  }
+ function costFootnote(model,key){
+  const cost=costResource(model,key);
+  if(sharedReceiptNote&&cost?.status==='partial'&&cost.display_recorded_total)return sharedReceiptNote;
+  return key==='total'?usageFootnote(model):null;
+ }
  const usageAt=(m,key,include)=>{
   const base=tokenReference?.models[m.model_id];
   return (retries?.usage(m.model_id,base,include)??base)?.[key];
@@ -391,8 +396,9 @@
   board.before(style);
   const missing=document.getElementById('cost-unavailable');missing.style.display='none';
  }
- function moneyCell(item,key,metric){
-  const footnote=key==='total'&&amount(item)!=null?usageFootnote(item):null;
+ function moneyCell(model,key,metric){
+  const item=costResource(model,key);
+  const footnote=amount(item)!=null?costFootnote(model,key):null;
   const cell=node('span',item?costText(item,footnote):'—','cost-readout');
   cell.dataset.costColumn='cost-'+key.replaceAll('_','-');
   cell.toggleAttribute('data-cost-active',key===metric);
@@ -459,7 +465,7 @@
     if(retries?.enabled())retries.extend(track,base,measured,limit);
     const readout=node('span',null,'score-readout');
     readout.append(node('small',t(tokens&&key==='total'?'tokenTotalShort':key+'Short')),
-     tokens?tokenCell(m,key,metric):moneyCell(costResource(m,key),key,metric));
+     tokens?tokenCell(m,key,metric):moneyCell(m,key,metric));
     const summary=retries?.describe(base,measured,tokens?tokenLabel:money,
      !(sharedReceiptNote&&usageFootnote(m,key))&&(tokens?tokenResource(m,key)?.complete===false:costResource(m,key)?.status==='estimated'));
     if(summary)readout.title=summary;
@@ -512,7 +518,7 @@
    const pending=m.new_test_resources?.pending_attempts;
    if(!currentGroups&&pending)total.append(node('small',t('pendingCost').replace('{count}',pending),'cost-split-status'));
    row.append(identity,track,total,...Object.keys(costColumns).slice(1).map(
-    key=>moneyCell(m.cost_breakdown?.[key],key,metric)));
+    key=>moneyCell(m,key,metric)));
    board.append(row);
   });
  }
@@ -625,15 +631,15 @@
    const delivery=t('normalSubmissions')+' '+reported+'/'+expected;
    const coverage=axis==='time'?timeCoverage(m,scope):'';
    if(axis==='cost'&&!compactCosts&&priced.estimate_range_usd)pointLayer.append(svg('line',{x1:x(priced.estimate_range_usd[0]),y1:cy,x2:x(priced.estimate_range_usd[1]),y2:cy,class:'cost-error-bar',stroke:brand(m)}));
+   const receipt=axis==='cost'?costFootnote(m,scope):axis==='tokens'&&sharedReceiptNote?usageFootnote(m,scope):null;
    const resourceText=axis==='tokens'?tokenText(m)+' '+t('tokenUnit'):
-    axis==='cost'?costText(priced):timeText(m,scope)+' '+t('minutes')+
+    axis==='cost'?costText(priced,receipt):timeText(m,scope)+' '+t('minutes')+
      (coverage?' · '+timingCoverageLabel(coverage):'');
    const pointClass=retries&&resourceStatus==='estimated'?'cost-model-point':'cost-model-point '+resourceStatus;
    const p=svg('circle',{cx,cy,r,class:pointClass,
     fill:complete?brand(m):'#fff',stroke:brand(m),tabindex:0,role:'button','data-cost-point':m.model_id,
     'aria-pressed':selected.has(m.model_id),
     'aria-label':m.label+' · '+resourceText+' · '+scoreLabel()+' '+scoreText(m)+' · '+delivery});
-   const receipt=axis!=='time'&&sharedReceiptNote?usageFootnote(m,scope):null;
    const summary=retries?.describe(resource(m,false),resource(m),
     axis==='tokens'?tokenLabel:axis==='time'?v=>(v/60).toFixed(1)+' '+t('minutes'):money,
     axis!=='cost'&&resourceStatus!=='observed'&&!receipt&&!coverage);
@@ -688,7 +694,7 @@
    const note=referenceCostNote(m,compactCosts);
    const name=window.MG?.fullModelLabel?.(m)??m.label;
    tooltip.textContent=axis==='tokens'?[name,state.delivery,tokenDetails(m),score].join('\n'):
-    name+'\n'+state.delivery+'\n'+t(costLabels[scope])+' '+costText(priced)+'\n'+score+
+    name+'\n'+state.delivery+'\n'+t(costLabels[scope])+' '+costText(priced,costFootnote(m,scope))+'\n'+score+
     (timeValue(m,scope)==null?'':'\n'+timingName+' '+timeText(m,scope)+
      (coverage?' · '+timingCoverageLabel(coverage):''))+
     (!compactCosts&&priced?.estimate_range_usd?'\n'+t('range')+' '+priced.estimate_range_usd.map(money).join('–'):
@@ -732,7 +738,8 @@
    const tr=document.createElement('tr'),name=node('th');name.scope='row';name.append(link(m));tr.append(name);
    const coverage=timeCoverage(m,scope);
    const time=timeText(m,scope)+(coverage?' · '+coverage:'');
-   for(const text of [axis==='tokens'?tokenText(m):costText(costResource(m,scope)),scoreText(m),time])tr.append(node('td',text,'numeric'));
+   const measured=axis==='tokens'?tokenText(m):costText(costResource(m,scope),costFootnote(m,scope));
+   for(const text of [measured,scoreText(m),time])tr.append(node('td',text,'numeric'));
    const cell=node('td'),pin=node('button',t(selected.has(m.model_id)?'unpinLabel':'pinLabel'),'cost-pin-button');pin.type='button';pin.dataset.costPin=m.model_id;
    pin.setAttribute('aria-pressed',String(selected.has(m.model_id)));pin.setAttribute('aria-label',t(selected.has(m.model_id)?'unpinLabel':'pinLabel')+' · '+m.label);
    pin.addEventListener('click',()=>{toggleSelection(m.model_id);document.querySelector('[data-cost-pin="'+m.model_id+'"]').focus({preventScroll:true})});

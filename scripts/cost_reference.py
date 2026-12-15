@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+from math import fsum
 from pathlib import Path
 
-from math_gauge.costs import PUBLIC_SCHEMA, pareto_frontier
+from math_gauge.costs import PUBLIC_SCHEMA, pareto_frontier, priced_token_components
 from math_gauge.editions import result_archive, source_edition
 from math_gauge.records import evidence_bytes
 
@@ -22,6 +23,52 @@ _CARBON_COST_ADOPTION = dict(path='protocol/mathematical-taste/v1.3.0/native-add
 _CARBON_COST_NOTE = dict(marker='*',text=dict(
     zh='Carbon：费用按已记录用量统计，少量中断用量可能未计入。',
     en='Carbon: costs use recorded usage; a small amount of interrupted usage may be uncounted.'))
+CARBON_STANDARD_REFERENCE_NOTE = {
+    'zh': '全部已记录用量按 2026 年 12 月 1 日起的 Global Standard 费率折算。少量中断尾部用量可能未计入。',
+    'en': 'All recorded usage is priced at the Global Standard rate effective December 1, 2026. A small amount of interrupted tail usage may be uncounted.',
+}
+
+
+def reprice_carbon_standard(reference):
+    """Use the current standard tariff for the 1.4.1 comparison of recorded usage."""
+    if reference['benchmark_version'] != '1.4.1':
+        raise ValueError('The Carbon standard reference applies to edition 1.4.1')
+    model, = (row for row in reference['models'] if row['model_id'] == _CARBON_MODEL)
+    comparison = reference['resource_comparison']
+    card = comparison['models'][_CARBON_MODEL]
+    tariff, = (row for row in card['tariffs'] if row['label'] == 'Gemini 4 Carbon Global Standard')
+    rates = dict(input=4, cached_input=0.2, cache_write=None, output=20)
+    if tariff['link'] != 'https://cloud.google.com/model-garden/pricing' or tariff['rates'] != dict(
+            uncached_input_tokens=4, cached_input_tokens=0.2, cache_write_input_tokens=None, output_tokens=20):
+        raise ValueError('The Carbon quote differs from the verified December 1 standard tariff')
+
+    views = reference['retry_resources']['models'][_CARBON_MODEL]
+    breakdown = {view: {scope: priced_token_components(row['usage'], rates) for scope, row in rows.items()}
+                 for view, rows in views.items()}
+    independent = model['independent_research_resources']
+    independent_cost = priced_token_components(independent['known_tokens'], rates)
+    mix = comparison['reference_mix']['tokens']
+    mix_cost = fsum(priced_token_components(mix, rates).values()) / (mix['total_tokens'] / 1_000_000)
+
+    def use_reference(charge, parts):
+        charge['known_usd'] = fsum(parts.values())
+        if charge['total_usd'] is not None:
+            charge['total_usd'] = charge['known_usd']
+
+    for view, rows in views.items():
+        for scope, row in rows.items():
+            parts = breakdown[view][scope]
+            row['cost_components'] = parts
+            use_reference(row['cost'], parts)
+    adopted = breakdown['adopted']
+    use_reference(model, adopted['total'])
+    for scope, charge in model['cost_breakdown'].items():
+        use_reference(charge, adopted[scope])
+    use_reference(independent, independent_cost)
+    model['reference_tariff'] = dict(effective_from='2026-12-01', label=tariff['label'], source_url=tariff['link'])
+    card.update(tariffs=[tariff], cost_components=adopted, same_mix_usd_per_million=mix_cost)
+    reference['token_reference']['notes'][_CARBON_MODEL] = CARBON_STANDARD_REFERENCE_NOTE.copy()
+    return model
 
 
 def _carbon_reported_research_reference(root, addition, increment):

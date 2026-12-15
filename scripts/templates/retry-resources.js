@@ -36,7 +36,8 @@
   if(!view||!base)return base;
   return Object.fromEntries(scopes.map(scope=>{
    const observation=view[scope].usage;
-   return [scope,recorded(id)&&observation?.complete===false?
+   const display=recorded(id)||view[scope].cost.display_recorded_total===true;
+   return [scope,display&&observation?.complete===false?
     {...observation,display_recorded_total:true}:observation];
   }));
  }

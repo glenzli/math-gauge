@@ -52,7 +52,7 @@ A non-Lean base task gets one neutral revision when any of its three scores is c
 
 ## Current results
 
-Edition 1.4.1 now includes results for Astra 6.3 [Max](https://glenzli.com/benchmarks/math-gauge/models/astra-6.3-max/?edition=1.4.1&lang=en) and [xHigh](https://glenzli.com/benchmarks/math-gauge/models/astra-6.3-xhigh/?edition=1.4.1&lang=en), bringing the total to **26 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
+Edition 1.4.1 now includes the completed retest of [Gemini 4 Carbon (medium)](https://glenzli.com/benchmarks/math-gauge/models/gemini-4-carbon-medium/?edition=1.4.1&lang=en), bringing the total to **26 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
 
 ### Overall leaderboard
 
@@ -74,7 +74,7 @@ The chart plots mean time across 22 fixed samples against overall SMC. The dashe
 
 ### Thunderous thinking
 
-The index combines time, total tokens and mathematical output. Verified cap events add weight to the recorded tokens of the affected attempt. The screenshot shows 15 recent configurations at their highest tested effort.
+The index combines time, total tokens and mathematical output. Verified cap events add weight to the recorded tokens of the affected attempt. The screenshot shows 16 recent configurations at their highest tested effort.
 
 [![Math Gauge 1.4.1 thinking index and output caps](docs/screenshots/reasoning-comparison-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-view=recent&model-effort=highest#reasoning-comparison)
 

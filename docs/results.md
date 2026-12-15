@@ -1,6 +1,6 @@
 # 当前完整结果
 
-当前评测版为 **1.4.1**。下表列出 25 个已结算配置，以 100 分为满分，默认按 SMC 排序。 [1.4.1 评分口径](scoring-guide.md#141-评测口径) · [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
+当前评测版为 **1.4.1**。下表列出 26 个已结算配置，以 100 分为满分，默认按 SMC 排序。 [1.4.1 评分口径](scoring-guide.md#141-评测口径) · [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
 
 ## 当前成绩
 
@@ -19,6 +19,7 @@
 | Terra 6.1 (max) | 60.51 | 78.72 | 79.99 |
 | Sol 6 (max) | 56.05 | 80.87 | 83.11 |
 | Terra 6.1 (xhigh) | 54.43 | 72.38 | 73.92 |
+| Gemini 4 Carbon (medium) | 51.43 | 74.99 | 87.29 |
 | Gemini 4 Neon (xhigh) | 49.90 | 79.29 | 88.08 |
 | Claude Opus 5.5 (max) | 48.21 | 80.66 | 84.82 |
 | Claude Sonnet 5.5 (max) | 43.62 | 73.26 | 78.69 |
@@ -31,6 +32,8 @@
 | [DeepSeek v4.1 Flash `1017`](../site/models/deepseek-v4.1-flash-1017/index.html) | 20.23 | 50.18 | 65.27 |
 | GLM 5.4 (max) | 15.34 | 50.12 | 59.96 |
 | MiniMax M4 (max) | 7.44 | 29.55 | 38.36 |
+
+Gemini 4 Carbon (medium) 的五道开放证明补测已结算。1.4.1 参考成本按 2026 年 12 月 1 日起的 Global Standard 费率统一折算。普通输入、缓存读取和输出分别为每百万 token 4、0.20 和 20 美元。采用作答为 **$292.82**\*，含重试为 **$325.47**\*。星号表示少量中断尾部用量可能未计入。 [模型详情](../site/models/gemini-4-carbon-medium/index.html) · [Google Cloud 定价](https://cloud.google.com/model-garden/pricing)
 
 Astra 6.3 两档各有 50 份规定交付，全部按时首次交卷。Max 采用整套独立重考，原 Max 成绩已撤出。xHigh 复核一份首答的附件归属后，该题免续答。xHigh 和 Max 分别结算 9 份、10 份中性续答，其中分别有 8 份、9 份续答三项均满。xHigh 的独立开放研究严格品味为 91、严格研究能力为 100，研究项三分均为 94。Max 的严格品味为 95、严格研究能力为 99，研究项 MC／RMC／SMC 为 97.3333／96.3333／96.3333。两档的 11 个能力画像轴均已有确定分。数学风格汇总十道共同证明及一次三稿独立研究。 [xHigh 详情](../site/models/astra-6.3-xhigh/index.html) · [Max 详情](../site/models/astra-6.3-max/index.html) · [计时数据](../site/versions/1.4.1/downloads/timing-reference.json)
 

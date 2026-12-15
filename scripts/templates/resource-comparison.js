@@ -83,6 +83,12 @@
  const format=(value,fraction=0)=>value.toLocaleString(language==='en'?'en-US':'zh-CN',{maximumFractionDigits:fraction});
  const money=value=>'$'+format(value,value<1?4:2);
  const price=(value,estimated)=>(estimated&&!retries?'≈ ':'')+money(value);
+ function costText(charge){
+  const value=costAmount(charge);
+  if(value==null)return '—';
+  if(charge.status==='partial'&&charge.display_recorded_total)return money(value)+(receiptNote?.marker??'*');
+  return (subtotalOnly(charge)?'≥ ':'')+price(value,charge.status==='estimated');
+ }
  const tokenCount=value=>formatTokens(value,language);
  const make=(tag,text,cls)=>{
   const n=document.createElement(tag);
@@ -218,7 +224,7 @@
  }
  function pointLabel(row,point){
   return row.label+' · '+formatTokenUsage(usage[row.model_id][scope],language)+' '+t('tokenUnit')+' · '+
-   (point.partialCost&&!row.display_recorded_total?'≥ ':'')+price(point.dollars,point.estimated)+
+   costText(costs(row,scope))+
    (point.unit==null?'':' · '+money(point.unit)+t('rateUnit')+' '+t('tokenUnit'));
  }
  function annotation(){
@@ -316,7 +322,7 @@
   if(receiptNote&&row.display_recorded_total)numbers.setAttribute('aria-describedby',receiptNote.id);
   for(const [key,value] of [
    ['tokens',formatTokenUsage(tokens,language)],
-   ['cost',costAmount(charge)==null?'—':(subtotalOnly(charge)&&!charge.display_recorded_total?'≥ ':'')+price(costAmount(charge),charge.status==='estimated')],
+   ['cost',costText(charge)],
    ['avgPrice',point?.unit==null?'—':price(point.unit,point.estimated)]
   ]){
    const cell=make('div');cell.append(make('dt',t(key)),make('dd',value));numbers.append(cell);

@@ -89,15 +89,18 @@
     t('本轮新增 ','Added in this retest ')+(row.selected_seconds/60).toFixed(1)+t(' 分钟',' min'));
   }
   const cost=detail.cost;
+  const recorded=cost?.display_recorded_total===true&&cost.usd==null&&cost.known_usd!=null;
   if(cost){
    const note=cost.free?t('按 OpenAI 当前规则免费','Free under current OpenAI rules'):
     cost.coverage?t('用量覆盖 ','Usage coverage ')+cost.coverage.complete+'/'+cost.coverage.planned:null;
-   add(t('API 参考总成本','Total API-equivalent cost'),cost.free?'$0':'$'+f(cost.usd),note);
+   const amount=cost.free?'$0':cost.usd!=null?'$'+f(cost.usd):
+    recorded?'$'+f(cost.known_usd)+'*':cost.known_usd!=null?'≥ $'+f(cost.known_usd):'—';
+   add(t('API 参考总成本','Total API-equivalent cost'),amount,note);
   }
   const total=detail.timing.find(row=>row.scope==='total');
   const banner=node('div',null,'detail-resource-summary');
   if(grid.children.length)banner.append(grid);
-  if(retest&&cost?.note)banner.append(node('p',usageNote(locale(cost.note)),'detail-resource-caption panel-desc'));
+  if(retest&&cost?.note)banner.append(node('p',(recorded?'* ':'')+usageNote(locale(cost.note)),'detail-resource-caption panel-desc'));
   if(total&&total.seconds==null){
    const note=node('p',null,'detail-time-note panel-desc');
    note.append(t('计时样本 ','Timing samples ')+total.timed+'/'+total.planned+t(' 项',''));

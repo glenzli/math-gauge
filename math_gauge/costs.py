@@ -56,17 +56,23 @@ def unit_cost(unit, prices):
         return float(value), tokens
     price = prices.get(unit.get("price_id"))
     _require(price is not None, "Missing cost reference tariff")
-    rates = price["rates_per_million"]
     value = 0.0
+    for amount in priced_token_components(tokens, price["rates_per_million"]).values():
+        value += amount
+    return value, tokens
+
+
+def priced_token_components(tokens, rates):
+    """Price the four disjoint token categories of a normalized usage record."""
+    amounts = {}
     for token, leg in (("uncached_input_tokens", "input"), ("cached_input_tokens", "cached_input"),
                        ("cache_write_input_tokens", "cache_write"), ("output_tokens", "output")):
         count = tokens[token]
-        if not count:
-            continue
-        rate = rates.get(leg)
+        _require(type(count) is int and count >= 0, "Cost usage needs nonnegative token counts")
+        rate = rates.get(leg) if count else 0
         _require(_number(rate), "Missing applicable cost leg")
-        value += count * rate / 1_000_000
-    return value, tokens
+        amounts[leg] = count * rate / 1_000_000
+    return amounts
 
 
 def source_descriptor(path, root):
