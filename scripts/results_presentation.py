@@ -1,11 +1,16 @@
 """Browser projections of retained display values; no scoring or evidence loading."""
 import copy
+import re
 from scripts.results_harness import scoped_harness_notes
 
 SCHEMA = "math-gauge.browser-presentation/v1"
 MODEL_SNAPSHOTS = {
     'deepseek-v4.1-flash-1017': {
         'short_label': 'DeepSeek v4.1 Flash', 'snapshot': '1017',
+        'full_label': 'DeepSeek v4.1 Flash (max)',
+    },
+    'deepseek-v4.1-flash-1214': {
+        'short_label': 'DeepSeek v4.1 Flash', 'snapshot': '1214',
         'full_label': 'DeepSeek v4.1 Flash (max)',
     },
 }
@@ -53,9 +58,9 @@ def display_model_names(value, *, edition=None):
 def display_model_name_html(page, document):
     """Label the shared page text left after data is registered separately."""
     if page == 'index.html':
-        for identity in MODEL_SNAPSHOTS.values():
-            document = document.replace(identity['full_label'], snapshot_label(identity))
-        return document
+        # The unversioned label in the historical shell refers to 1017.
+        identity = MODEL_SNAPSHOTS['deepseek-v4.1-flash-1017']
+        return document.replace(identity['full_label'], snapshot_label(identity))
     parts = page.split('/')
     if len(parts) < 3 or parts[0] != 'models' or parts[1] not in MODEL_SNAPSHOTS:
         return document
@@ -63,8 +68,9 @@ def display_model_name_html(page, document):
     full = identity['full_label']
     short = snapshot_label(identity)
     if len(parts) == 3:
-        return document.replace(f'<h1>{full}</h1>',
-            f'<h1>{full} <span class="model-snapshot">{identity["snapshot"]}</span></h1>').replace(
+        heading = rf'<h1>{re.escape(full)}(?: <span class="model-snapshot">[0-9]+</span>)?</h1>'
+        label = f'<h1>{full} <span class="model-snapshot">{identity["snapshot"]}</span></h1>'
+        return re.sub(heading, label, document).replace(
             f'<title>{full} · Math Gauge</title>', f'<title>{short} · Math Gauge</title>')
     return document.replace(f'>{full}</a>', f'>{short}</a>').replace(
         f'<p class="subtitle">{full} · ', f'<p class="subtitle">{short} · ')

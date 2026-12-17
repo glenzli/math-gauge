@@ -54,29 +54,29 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 ## 当前结果
 
-[Gemini 4 Carbon (medium)](https://glenzli.com/benchmarks/math-gauge/models/gemini-4-carbon-medium/?edition=1.4.1&lang=zh) 已完成补测。1.4.1 榜单列出 **26 个已结算配置**。结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
+[DeepSeek V4.1 Flash 1214](https://glenzli.com/benchmarks/math-gauge/models/deepseek-v4.1-flash-1214/?edition=1.4.1&lang=zh) 的测试和评审已完成。1.4.1 榜单列出 **27 个已结算配置**。结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
 
 ### 总榜
 
-截图选择**近期模型**和**各型号最高已测档位**，共 16 个配置，按 SMC 排序。
+截图选择**近期模型**和**各型号最高已测档位**，共 17 个配置，按 SMC 排序。
 
-[![Math Gauge 1.4.1 总榜，近期模型与最高已测档位](docs/screenshots/leaderboard-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest&view-overall=chart#leaderboard)
+[![Math Gauge 1.4.1 总榜，近期模型与最高已测档位](docs/screenshots/leaderboard-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-view=recent&model-effort=highest&view-overall=chart#leaderboard)
 
 ### 数学画像
 
 十一轴总览对照五家厂商各自的 SMC 首名。
 
-[![Math Gauge 1.4.1 十一轴数学画像](docs/screenshots/mathematical-profile-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest&profile-project=overview#mathematical-profile)
+[![Math Gauge 1.4.1 十一轴数学画像](docs/screenshots/mathematical-profile-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-view=recent&model-effort=highest&profile-project=overview#mathematical-profile)
 
 ### 耗时与成绩
 
 横轴是 22 个固定样本的全部均时，纵轴是总榜 SMC，虚线标出 Pareto 前沿。 [计时口径](docs/answer-timings.md)
 
-[![Math Gauge 1.4.1 耗时与 SMC 前沿](docs/screenshots/time-frontier-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-effort=highest&cost-axis=time&cost-score=strict#cost-frontier)
+[![Math Gauge 1.4.1 耗时与 SMC 前沿](docs/screenshots/time-frontier-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-view=recent&model-effort=highest&cost-axis=time&cost-score=strict#cost-frontier)
 
 ### 雷霆大思考
 
-雷霆值结合耗时、总 token 和数学产出。已核实的输出触顶按受影响作答的已记录用量加权。截图显示近期模型的最高已测档位，共 16 个配置。
+雷霆值结合耗时、总 token 和数学产出。已核实的输出触顶按受影响作答的已记录用量加权。截图显示近期模型的最高已测档位，共 17 个配置。
 
 [![Math Gauge 1.4.1 雷霆值与输出触顶](docs/screenshots/reasoning-comparison-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-view=recent&model-effort=highest#reasoning-comparison)
 

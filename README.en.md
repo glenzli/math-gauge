@@ -52,29 +52,29 @@ A non-Lean base task gets one neutral revision when any of its three scores is c
 
 ## Current results
 
-Edition 1.4.1 now includes the completed retest of [Gemini 4 Carbon (medium)](https://glenzli.com/benchmarks/math-gauge/models/gemini-4-carbon-medium/?edition=1.4.1&lang=en), bringing the total to **26 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
+[DeepSeek V4.1 Flash 1214](https://glenzli.com/benchmarks/math-gauge/models/deepseek-v4.1-flash-1214/?edition=1.4.1&lang=en) has completed testing and review, bringing edition 1.4.1 to **27 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
 
 ### Overall leaderboard
 
-The chart shows **recent models at their highest tested effort**, with 16 configurations ranked by SMC.
+The chart shows **recent models at their highest tested effort**, with 17 configurations ranked by SMC.
 
-[![Math Gauge 1.4.1 leaderboard, recent models at highest tested effort](docs/screenshots/leaderboard-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest&view-overall=chart#leaderboard)
+[![Math Gauge 1.4.1 leaderboard, recent models at highest tested effort](docs/screenshots/leaderboard-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-view=recent&model-effort=highest&view-overall=chart#leaderboard)
 
 ### Mathematical profile
 
 The eleven-axis overview compares the highest-SMC configuration from each of five providers.
 
-[![Math Gauge 1.4.1 eleven-axis mathematical profile](docs/screenshots/mathematical-profile-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest&profile-project=overview#mathematical-profile)
+[![Math Gauge 1.4.1 eleven-axis mathematical profile](docs/screenshots/mathematical-profile-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-view=recent&model-effort=highest&profile-project=overview#mathematical-profile)
 
 ### Time versus score
 
 The chart plots mean time across 22 fixed samples against overall SMC. The dashed line marks the Pareto frontier. [Timing method](docs/answer-timings.md)
 
-[![Math Gauge 1.4.1 time–SMC frontier](docs/screenshots/time-frontier-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-effort=highest&cost-axis=time&cost-score=strict#cost-frontier)
+[![Math Gauge 1.4.1 time–SMC frontier](docs/screenshots/time-frontier-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-view=recent&model-effort=highest&cost-axis=time&cost-score=strict#cost-frontier)
 
 ### Thunderous thinking
 
-The index combines time, total tokens and mathematical output. Verified cap events add weight to the recorded tokens of the affected attempt. The screenshot shows 16 recent configurations at their highest tested effort.
+The index combines time, total tokens and mathematical output. Verified cap events add weight to the recorded tokens of the affected attempt. The screenshot shows 17 recent configurations at their highest tested effort.
 
 [![Math Gauge 1.4.1 thinking index and output caps](docs/screenshots/reasoning-comparison-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-view=recent&model-effort=highest#reasoning-comparison)
 

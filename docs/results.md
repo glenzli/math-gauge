@@ -1,6 +1,6 @@
 # 当前完整结果
 
-当前评测版为 **1.4.1**。下表列出 26 个已结算配置，以 100 分为满分，默认按 SMC 排序。 [1.4.1 评分口径](scoring-guide.md#141-评测口径) · [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
+当前评测版为 **1.4.1**。下表列出 27 个已结算配置，以 100 分为满分，默认按 SMC 排序。 [1.4.1 评分口径](scoring-guide.md#141-评测口径) · [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
 
 ## 当前成绩
 
@@ -29,9 +29,12 @@
 | Kimi 3.1 Pro (max) | 35.14 | 57.86 | 64.99 |
 | Terra 5.6 Max | 24.31 | 53.83 | 59.09 |
 | Hy4 (high) | 22.87 | 53.02 | 62.25 |
+| [DeepSeek v4.1 Flash `1214`](../site/models/deepseek-v4.1-flash-1214/index.html) | 20.51 | 52.76 | 65.15 |
 | [DeepSeek v4.1 Flash `1017`](../site/models/deepseek-v4.1-flash-1017/index.html) | 20.23 | 50.18 | 65.27 |
 | GLM 5.4 (max) | 15.34 | 50.12 | 59.96 |
 | MiniMax M4 (max) | 7.44 | 29.55 | 38.36 |
+
+DeepSeek V4.1 Flash 1214 使用 Claude Code 完成评测。50 次规定交付中有 44 份正常终稿、4 份催收稿和 2 次未交卷，另结算 23 道中性续答。采用作答的 API 参考成本为 **$17.40**，按 DeepSeek 峰时费率折算。 [模型详情](../site/models/deepseek-v4.1-flash-1214/index.html) · [DeepSeek 定价](https://api-docs.deepseek.com/quick_start/pricing/)
 
 Gemini 4 Carbon (medium) 的五道开放证明补测已结算。1.4.1 参考成本按 2026 年 12 月 1 日起的 Global Standard 费率统一折算。普通输入、缓存读取和输出分别为每百万 token 4、0.20 和 20 美元。采用作答为 **$292.82**\*，含重试为 **$325.47**\*。星号表示少量中断尾部用量可能未计入。 [模型详情](../site/models/gemini-4-carbon-medium/index.html) · [Google Cloud 定价](https://cloud.google.com/model-garden/pricing)
 
