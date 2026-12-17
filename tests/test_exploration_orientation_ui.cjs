@@ -37,6 +37,22 @@ test('an available route cohort can register without style or inherited orientat
  assert.equal(ui.mount(win),registered);
  assert.equal(registered.comparison.id,'route-differences');
 });
+test('the published 1.4.1 board mounts style alongside routes with partial proof coverage',()=>{
+ const {data}=require('../site/data/editions/1.4.1/index.json');
+ const style=require('../scripts/templates/mathematical-style.js');
+ const extras={prepend(){},querySelector(){return null},append(){}};
+ let registered;
+ const win={MG:{d:data,compareScores:()=>0},MGMathematicalStyle:style,
+  document:{getElementById:()=>extras,createElement:()=>({append(){}})},
+  MGMathematicalProfile:{controller:{registerProject(project){registered=project;return true}}}};
+ const project=ui.mount(win);
+ assert.equal(project,registered);
+ assert.equal(project.id,'exploration');
+ assert.equal(project.combined,true);
+ assert.equal(project.comparison.id,'route-differences');
+ const {coverage}=project.metrics['deepseek-v4.1-flash-1214'].route_check;
+ assert.deepEqual(coverage,{unit:'style_observation',reviewed:8,planned:10});
+});
 test('route coverage gates the display while retaining genuine zero on comparable pairs',()=>{
  const style=require('../scripts/templates/mathematical-style.js');
  const pairs=[
