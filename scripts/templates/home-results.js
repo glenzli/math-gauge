@@ -298,27 +298,79 @@
   const table=board?.querySelector('.initiative-table tbody');
   const summary=board?.querySelector(':scope > summary small');
   if(!table||!summary)return;
-  const recorded=new Set(d.manuscript_observations?.models.map(model=>model.id));
+  const update=JSON.parse(el('manuscript-observation-addenda')?.textContent??'null');
+  const adopted=new Map((update?.edition===d.benchmark_version?update.models:[]).map(row=>[row.id,row]));
+  const recorded=new Set([...(d.manuscript_observations?.models??[]).map(model=>model.id),...adopted.keys()]);
+  const chart=el('initiative-chart-groups');
+  const axis=chart?.previousElementSibling;
   const pending=[];
-  for(const model of d.models.filter(model=>model.presentation_eligibility?.ranked!==false).sort(compareModelOrder)){
-   if(recorded.has(model.id))continue;
-   const row=node('tr'),name=node('span',null,'initiative-model'),icon=node('img'),link=modelLink(model);
+  const labels=[];
+  const identity=(model,className)=>{
+   const name=node('span',null,className),icon=node('img'),link=modelLink(model);
+   link.classList.remove('model-name');
    icon.src=model.logo.data_url;icon.alt='';
-   MG.appendModelSnapshot(link,model);name.append(icon,link);
+   MG.appendModelSnapshot(link,model);
+   name.append(icon,link);labels.push(link);
+   return name;
+  };
+  const countValue=(item,selector)=>Number.parseInt(item.querySelector(selector).textContent,10);
+  for(const model of d.models.filter(model=>model.presentation_eligibility?.ranked!==false).sort(compareModelOrder)){
+   const observation=adopted.get(model.id);
+   if(!observation&&recorded.has(model.id))continue;
+   const row=node('tr');
    row.dataset.modelNote=model.id;
-   row.insertCell().append(name);
-   row.append(node('td','—','initiative-count'));
-   pending.push({link,status:row.insertCell()});
+   row.insertCell().append(identity(model,'initiative-model'));
+   row.append(node('td',observation?String(observation.groups):'—','initiative-count'));
+   const status=row.insertCell();
    table.append(row);
+   if(!observation){pending.push(status);continue}
+   const coverage=observation.reviewed+'/'+observation.planned;
+   status.textContent=coverage;
+   if(!chart)continue;
+   const entry=node('div',null,'initiative-bar-group'),description=node('div');
+   const head=identity(model,'initiative-chart-model'),tag=node('small');
+   description.append(head.lastChild,tag);head.append(description);
+   entry.dataset.modelNote=model.id;
+   entry.style.setProperty('--model-color',model.theme.color);
+   const reading=node('div',null,'initiative-metric-row'),track=node('div',null,'bar-track');
+   const bar=node('span',null,'initiative-bar'),value=node('span',String(observation.groups),'initiative-value');
+   for(const [lang,label] of [['zh','组'],['en',observation.groups===1?'group':'groups']]){
+    const unit=node('small',label);
+    unit.dataset.langContent=lang;unit.hidden=lang!==state.lang;value.append(unit);
+   }
+   bar.setAttribute('aria-hidden','true');track.append(bar);reading.append(track,value);
+   entry.append(head,reading);chart.append(entry);
+   labels.push({tag,coverage});
+  }
+  if(chart&&axis&&adopted.size){
+   const entries=[...chart.children].sort((a,b)=>countValue(b,'.initiative-value')-countValue(a,'.initiative-value'));
+   const maximum=Math.max(1,countValue(entries[0],'.initiative-value'));
+   const step=Math.ceil(maximum/6),end=Math.ceil(maximum/step)*step;
+   const ticks=Array.from({length:end/step+1},(_,i)=>{
+    const tick=node('span',String(i*step));
+    tick.style.left=i*step/end*100+'%';
+    return tick;
+   });
+   axis.replaceChildren(...ticks);
+   chart.parentElement.style.setProperty('--score-grid-step',step/end*100+'%');
+   for(const entry of entries){
+    entry.querySelector('.initiative-bar').style.width=countValue(entry,'.initiative-value')/end*100+'%';
+    chart.append(entry);
+   }
+   const scored=[...table.rows].filter(row=>!Number.isNaN(countValue(row,'.initiative-count')));
+   const firstPending=[...table.rows].find(row=>Number.isNaN(countValue(row,'.initiative-count')));
+   for(const row of scored.sort((a,b)=>countValue(b,'.initiative-count')-countValue(a,'.initiative-count')))
+    table.insertBefore(row,firstPending??null);
   }
   window.addEventListener('mg:updated',()=>{
    const english=state.lang==='en',models=visibleModels();
    const observed=models.filter(model=>recorded.has(model.id)).length;
    const count=observed+'/'+models.length;
    summary.textContent=english?'Manuscript observations · '+count+' with records':'手稿首答观察 · '+count+' 个配置有记录';
-   for(const {link,status} of pending){
-    if(link.href)link.href=href(link.href);
-    status.textContent=english?'Review pending':'待专项复核';
+   for(const status of pending)status.textContent=english?'Review pending':'待专项复核';
+   for(const label of labels){
+    if(label.tag)label.tag.textContent=(english?'Reviewed manuscripts ':'已审手稿 ')+label.coverage;
+    else if(label.href)label.href=href(label.href);
    }
   });
  }

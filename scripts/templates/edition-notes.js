@@ -298,6 +298,9 @@
   const board=document.getElementById('leaderboard');
   if(!board)return;
   const notes=[
+   ['deepseek-v4.1-flash-1214','DeepSeek v4.1 Flash · 1214',text(
+    '参考 DeepSeek 官方编程代理评测，本次采用 Claude Code。与 Codex CLI 抽样对比，Lean 审计表现接近。',
+    'Math Gauge used Claude Code, following DeepSeek’s coding-agent evaluations. The two harnesses performed similarly on sampled Lean audits.')],
    ['deepseek-v4.1-flash-1017','DeepSeek v4.1 Flash · 1017',text(
     '在 DSH 上多次未交卷，换用 Pi Agent 后交卷率无明显改善。总榜采用 Codex 成绩。',
     'Several DeepSeek Harness (DSH) runs ended without a submission. Pi Agent showed no clear improvement in the submission rate, so the leaderboard uses Codex results.')],
