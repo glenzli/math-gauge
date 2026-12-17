@@ -293,6 +293,35 @@
   link.replaceChildren(icon,copy);
   return {link,copy};
  }
+ function mountManuscriptCoverage(){
+  const board=el('research-initiative');
+  const table=board?.querySelector('.initiative-table tbody');
+  const summary=board?.querySelector(':scope > summary small');
+  if(!table||!summary)return;
+  const recorded=new Set(d.manuscript_observations?.models.map(model=>model.id));
+  const pending=[];
+  for(const model of d.models.filter(model=>model.presentation_eligibility?.ranked!==false).sort(compareModelOrder)){
+   if(recorded.has(model.id))continue;
+   const row=node('tr'),name=node('span',null,'initiative-model'),icon=node('img'),link=modelLink(model);
+   icon.src=model.logo.data_url;icon.alt='';
+   MG.appendModelSnapshot(link,model);name.append(icon,link);
+   row.dataset.modelNote=model.id;
+   row.insertCell().append(name);
+   row.append(node('td','—','initiative-count'));
+   pending.push({link,status:row.insertCell()});
+   table.append(row);
+  }
+  window.addEventListener('mg:updated',()=>{
+   const english=state.lang==='en',models=visibleModels();
+   const observed=models.filter(model=>recorded.has(model.id)).length;
+   const count=observed+'/'+models.length;
+   summary.textContent=english?'Manuscript observations · '+count+' with records':'手稿首答观察 · '+count+' 个配置有记录';
+   for(const {link,status} of pending){
+    if(link.href)link.href=href(link.href);
+    status.textContent=english?'Review pending':'待专项复核';
+   }
+  });
+ }
  function linkOverallChart(models){
   const byId=new Map(models.map(model=>[model.id,model]));
   for(const row of el('chart-groups').children){
@@ -507,6 +536,7 @@
   document.querySelector('#leaderboard .run-conditions')?.remove();
   el('execution-anomalies')?.remove();
  }
+ if(d.benchmark_version==='1.4.1')mountManuscriptCoverage();
  start(()=>{
   syncSorts();renderView('ranking',ranking);categoryRanking();auxiliaryCharts();
   const chartRank=rankedScores(scoreChartModels(visibleModels()));
