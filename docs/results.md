@@ -36,6 +36,8 @@
 
 DeepSeek V4.1 Flash 1214 使用 Claude Code 完成评测。50 次规定交付中有 44 份正常终稿、4 份催收稿和 2 次未交卷，另结算 23 道中性续答。采用作答的 API 参考成本为 **$17.40**，按 DeepSeek 峰时费率折算。 [模型详情](../site/models/deepseek-v4.1-flash-1214/index.html) · [DeepSeek 定价](https://api-docs.deepseek.com/quick_start/pricing/)
 
+DeepSeek V4.1 Flash 1017 最终正常交卷 50/50，首次有效交卷 46/50（92%）。AR004 经核实的系统断流已从有效尝试中剔除。
+
 Gemini 4 Carbon (medium) 的五道开放证明补测已结算。1.4.1 参考成本按 2026 年 12 月 1 日起的 Global Standard 费率统一折算。普通输入、缓存读取和输出分别为每百万 token 4、0.20 和 20 美元。采用作答为 **$292.82**\*，含重试为 **$325.47**\*。星号表示少量中断尾部用量可能未计入。 [模型详情](../site/models/gemini-4-carbon-medium/index.html) · [Google Cloud 定价](https://cloud.google.com/model-garden/pricing)
 
 Astra 6.3 两档各有 50 份规定交付，全部按时首次交卷。Max 采用整套独立重考，原 Max 成绩已撤出。xHigh 复核一份首答的附件归属后，该题免续答。xHigh 和 Max 分别结算 9 份、10 份中性续答，其中分别有 8 份、9 份续答三项均满。xHigh 的独立开放研究严格品味为 91、严格研究能力为 100，研究项三分均为 94。Max 的严格品味为 95、严格研究能力为 99，研究项 MC／RMC／SMC 为 97.3333／96.3333／96.3333。两档的 11 个能力画像轴均已有确定分。数学风格汇总十道共同证明及一次三稿独立研究。 [xHigh 详情](../site/models/astra-6.3-xhigh/index.html) · [Max 详情](../site/models/astra-6.3-max/index.html) · [计时数据](../site/versions/1.4.1/downloads/timing-reference.json)
