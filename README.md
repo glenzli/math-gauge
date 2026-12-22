@@ -54,19 +54,19 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 ## 当前结果
 
-[DeepSeek V4.1 Flash 1214](https://glenzli.com/benchmarks/math-gauge/models/deepseek-v4.1-flash-1214/?edition=1.4.1&lang=zh) 的测试和评审已完成。1.4.1 榜单列出 **27 个已结算配置**。结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
+[Gemini Helium (xhigh)](https://glenzli.com/benchmarks/math-gauge/models/gemini-4-helium-xhigh/?edition=1.4.1&lang=zh) 的测试和评审已完成。1.4.1 榜单列出 **28 个已结算配置**。结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
 
 ### 总榜
 
-截图选择**近期模型**和**各型号最高已测档位**，共 17 个配置，按 SMC 排序。
+各张截图统一选择**近期模型**和**各型号最高已测档位**，共 18 个配置。总榜按 SMC 排序。
 
 [![Math Gauge 1.4.1 总榜，近期模型与最高已测档位](docs/screenshots/leaderboard-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-view=recent&model-effort=highest&view-overall=chart#leaderboard)
 
 ### 数学画像
 
-十一轴总览对照五家厂商各自的 SMC 首名。
+十一轴排名轨迹使用与总榜相同的 18 个配置，对照各轴的相对名次。
 
-[![Math Gauge 1.4.1 十一轴数学画像](docs/screenshots/mathematical-profile-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-view=recent&model-effort=highest&profile-project=overview#mathematical-profile)
+[![Math Gauge 1.4.1 十一轴数学画像](docs/screenshots/mathematical-profile-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-view=recent&model-effort=highest&profile-project=overview&profile-view=paths&profile-models=sol-6.1-max%2Csol-6.2-max%2Cterra-6.1-max%2Castra-6.2-max%2Cclaude-opus-5.5-max%2Cclaude-sonnet-5.5-max%2Ckimi-3.1-pro-max%2Cdeepseek-v4.1-flash-1017%2Cgemini-4-hydrogen-xhigh%2Cluna-6-max%2Cclaude-hy4-high%2Cgemini-4-neon-xhigh%2Cglm-5.4-max%2Cminimax-m4-max%2Castra-6.3-max%2Cgemini-4-carbon-medium%2Cdeepseek-v4.1-flash-1214%2Cgemini-4-helium-xhigh#mathematical-profile)
 
 ### 耗时与成绩
 
@@ -76,7 +76,7 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 ### 雷霆大思考
 
-雷霆值结合耗时、总 token 和数学产出。已核实的输出触顶按受影响作答的已记录用量加权。截图显示近期模型的最高已测档位，共 17 个配置。
+雷霆值结合耗时、总 token 和数学产出。已核实的输出触顶按受影响作答的已记录用量加权。截图显示近期模型的最高已测档位，共 18 个配置。
 
 [![Math Gauge 1.4.1 雷霆值与输出触顶](docs/screenshots/reasoning-comparison-zh.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=zh&model-view=recent&model-effort=highest#reasoning-comparison)
 

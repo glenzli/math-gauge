@@ -341,8 +341,9 @@
    return heading;
   });
   const displayedLegs=legs.filter(key=>key!=='cache_write_input_tokens'||usage[selected].total[key]>0);
+  const estimatedSplit=charge.status==='estimated'&&charge.total_usd!==charge.known_usd;
   const values=displayedLegs.map(key=>[t(key),...record.tariffs.map(card=>card.rates[key]==null?'—':money(card.rates[key])),
-   ...(breakdown?[money(breakdown[key])]:[])]);
+   ...(breakdown?[(estimatedSplit?'≈ ':'')+money(breakdown[key])]:[])]);
   detailBody.replaceChildren(numbers,make('p',t('quoted')+' · '+t('usdPerMillion'),'resource-hint'),
    table([t('billingItem'),...tariffs,...(breakdown?[t('charged')]:[])],values));
   if(!breakdown)detailBody.append(make('p',t('splitUnknown'),'resource-hint'));

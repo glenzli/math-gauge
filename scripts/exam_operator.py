@@ -132,13 +132,22 @@ def load_package(root):
     policy = json.loads(policy_raw)
     policy_schema = policy["schema"]
     require(policy["edition"] == EDITION and policy_schema in {
-        "math-gauge.assessment-execution-policy/v2", "math-gauge.assessment-execution-policy/v3"},
+        "math-gauge.assessment-execution-policy/v2", "math-gauge.assessment-execution-policy/v3",
+        "math-gauge.assessment-execution-policy/v4"},
             "Unsupported execution policy")
-    limit = policy["output_budget"]["continuations_per_effective_attempt"]
+    output = policy["output_budget"]
+    limit = output["continuations_per_effective_attempt"]
     if policy_schema.endswith("/v2"):
         require(type(limit) is int and limit >= 0, "Invalid frozen continuation limit")
     else:
-        require(limit is None, "This policy only limits continuations by the formal budget")
+        require(limit is None, "This policy permits repeated continuations")
+    if policy_schema.endswith("/v4"):
+        require(output["budget"] == "provider_native_per_generation_only"
+                and output["cumulative_output_limit"] is None
+                and output["continuation_output_reserve"] is None
+                and output["reset_answer_deadline"] is False
+                and output["reset_collection_deadline"] is False,
+                "A v4 exam may not impose an aggregate output or continuation reserve limit")
     require(dispatch["source_edition"] == policy["score_source_edition"], "Wrong source edition")
 
     slots = {}
@@ -228,6 +237,7 @@ def decision(policy, slot, event, attempt, *, phase="formal", continuations=0, t
     budget = policy["output_budget"]
     continuation_limit = budget["continuations_per_effective_attempt"]
     window = policy["collection_window"]
+    time_limited = policy["schema"].endswith("/v4")
     require(type(attempt) is int and 1 <= attempt <= maximum, "Invalid effective attempt")
     require(phase in {"formal", "collection"} and event in EVENTS, "Invalid execution event or phase")
     require(type(continuations) is int and continuations >= 0
@@ -253,6 +263,24 @@ def decision(policy, slot, event, attempt, *, phase="formal", continuations=0, t
         return {"action": "settle", "outcome": "collected-final", "scores": window["final_within_window"]}
     if event == "required-delivery-failure":
         return {"action": "settle", "outcome": "required-delivery-failure"}
+    if time_limited and event == "formal-output-exhausted":
+        # An aggregate output stop under this policy is an operator interruption,
+        # not a candidate deadline or an exhausted effective attempt.
+        return {"action": "recover-system", "reason": "unsupported-cumulative-output-limit",
+                "consumes_retry": False, "reset_collection_deadline": False}
+    if time_limited and event == "single-generation-output-cap":
+        require(time_left is not None and math.isfinite(time_left) and time_left >= 0,
+                "Provide the observed remaining time in the current phase")
+        if time_left > 0:
+            if session != "yes":
+                return {"action": "hold-for-evidence", "outcome": "unresolved", "reason": "context-unavailable"}
+            prompt_key = "collection_continuation_prompt_zh" if phase == "collection" else "continuation_prompt_zh"
+            continuation = {"action": "continue", "context": "same-effective-attempt",
+                            "reset_answer_deadline": False, "prompt": budget[prompt_key]}
+            if phase == "collection":
+                continuation["reset_collection_deadline"] = False
+            return continuation
+        event = "collection-deadline" if phase == "collection" else "answer-deadline"
     if phase == "collection":
         if event == "collection-deadline":
             return {"action": "settle", "outcome": "collection-failure", "scores": window["no_eligible_final_within_window"]}
@@ -293,7 +321,8 @@ def main(argv=None):
     decide.add_argument("--phase", choices=("formal", "collection"), default="formal")
     decide.add_argument("--continuations", type=int, default=0, help="Number of prior continuations in this effective attempt")
     decide.add_argument("--time-left-seconds", type=float)
-    decide.add_argument("--output-reserve", choices=("available", "exhausted", "unknown"), default="unknown")
+    decide.add_argument("--output-reserve", choices=("available", "exhausted", "unknown"), default="unknown",
+                        help="Reserve observation for historical v2/v3 exam packages")
     decide.add_argument("--session-resumable", choices=("yes", "no", "unknown"), default="unknown")
     args = parser.parse_args(argv)
     try:

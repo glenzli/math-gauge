@@ -4,6 +4,7 @@
 import argparse
 from copy import deepcopy
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from scripts.results_eligibility import mark_withdrawals
 from scripts.results_publication import DisplayAssets, digest
 from scripts.results_rankings import overall_places
 from scripts.results_reasoning_comparison import update_reasoning_output_scores
+from math_gauge.costs import priced_token_components
 
 HOME = 'data/editions/1.4.1/index.json'
 VERSION = 'versions/1.4.1'
@@ -26,6 +28,15 @@ RESOURCE_SCORE_GROUPS = {
     'open': ('independent_open_research', 'open_problems'),
     'directed': ('written', 'lean', 'research'),
 }
+TOKEN_LEGS = {
+    'uncached_input_tokens': 'input',
+    'cached_input_tokens': 'cached_input',
+    'cache_write_input_tokens': 'cache_write',
+    'output_tokens': 'output',
+}
+RECORDED_COST_MODELS = frozenset({
+    'claude-hy4-high', 'claude-sonnet-5.5-max', 'glm-5.4-max', 'minimax-m4-max',
+})
 
 
 def json_asset(value):
@@ -33,7 +44,7 @@ def json_asset(value):
 
 
 def refresh_cost_scores(cost, models):
-    """Keep the resource receipts and replace only their chart score coordinates."""
+    """Refresh displayed score coordinates and delivery metadata from the selected results."""
     rows = {model['id']: model for model in models}
     groups = {}
     if cost['benchmark_version'] == edition.EDITION and cost.get('resource_groups') == 'open-directed/v1':
@@ -45,6 +56,13 @@ def refresh_cost_scores(cost, models):
         model = rows[row['model_id']]
         if model.get('presentation_eligibility', {}).get('status') == 'withdrawn':
             row['presentation_eligibility'] = model['presentation_eligibility'].copy()
+        elif cost['benchmark_version'] == edition.EDITION and 'answer_delivery' in row:
+            delivery = model['answer_delivery']
+            totals = row['answer_delivery']
+            for key in ('active_final', 'planned', 'confirmed_normal', 'collected_final', 'unknown'):
+                if key in totals and key in delivery:
+                    totals[key] = delivery[key]
+            totals['complete'] = delivery['active_final'] == delivery['planned'] and delivery.get('unknown') == 0
         row['scores'] = _dot_cost_scores(model)
         if groups:
             row['score_breakdown'] = {
@@ -60,6 +78,162 @@ def refresh_cost_scores(cost, models):
         ])
         for group in cost['group_frontiers']
     }
+    if cost['benchmark_version'] == edition.EDITION:
+        refresh_resource_components(cost)
+
+
+def _resource_components(usage, tariff):
+    if usage is None or any(usage.get(key) is None for key in TOKEN_LEGS):
+        return None
+    rates = {leg: tariff['rates'][key] for key, leg in TOKEN_LEGS.items()}
+    if any(usage[key] and rates[leg] is None for key, leg in TOKEN_LEGS.items()):
+        return None
+    parts = priced_token_components(usage, rates)
+    return {key: parts[leg] for key, leg in TOKEN_LEGS.items()}
+
+
+def _reconciled_components(usage, tariff, charge):
+    if charge.get('total_usd') is None:
+        return None
+    parts = _resource_components(usage, tariff)
+    if parts is not None and math.isclose(sum(parts.values()), charge['total_usd'], rel_tol=0, abs_tol=1e-7):
+        return parts
+    return None
+
+
+def refresh_resource_components(cost):
+    """Recover display splits where the adopted tariff reconciles to the saved price."""
+    comparison = cost.get('resource_comparison')
+    if not comparison:
+        return
+    usage = cost['token_reference']['models']
+    retries = cost.get('retry_resources', {}).get('models', {})
+    for model in cost['models']:
+        mid = model['model_id']
+        card = comparison['models'].get(mid)
+        if card is None or mid not in usage:
+            continue
+        if (model.get('api_reference') or {}).get('calculation') == 'uniform-standard-base-token-rates':
+            # This source explicitly prices every token at the Standard base rate.
+            base, = (tariff for tariff in card['tariffs'] if tariff['label'].endswith(' · Standard base'))
+            card['tariffs'] = [base]
+        if len(card['tariffs']) != 1:
+            continue
+        tariff, = card['tariffs']
+        components = card['cost_components']
+        for scope, observation in usage[mid].items():
+            charge = model if scope == 'total' else model['cost_breakdown'][scope]
+            if scope not in components:
+                parts = _reconciled_components(observation, tariff, charge)
+                if parts is not None:
+                    components[scope] = parts
+        for view in retries.get(mid, {}).values():
+            for row in view.values():
+                if row.get('cost_components') is None:
+                    parts = _reconciled_components(row.get('usage'), tariff, row['cost'])
+                    if parts is not None:
+                        row['cost_components'] = parts
+        reference = comparison['reference_mix']['tokens']
+        parts = _resource_components(reference, tariff)
+        if parts is not None:
+            card['same_mix_usd_per_million'] = sum(parts.values()) / (reference['total_tokens'] / 1_000_000)
+
+
+def refresh_adopted_resource_reference(cost, timing):
+    """Keep the default public resource rows on the retained adopted-attempt basis."""
+    variants = cost.get('retry_resources', {}).get('models', {})
+    comparison = cost.get('resource_comparison', {})
+    token_models = cost['token_reference']['models']
+    clocks = {row['id']: row['summaries'] for row in timing['models']}
+    for model in cost['models']:
+        mid = model['model_id']
+        if mid not in variants:
+            continue
+        adopted = variants[mid]['adopted']
+        card = comparison.get('models', {}).get(mid)
+        for scope, evidence in adopted.items():
+            charge = model if scope == 'total' else model['cost_breakdown'][scope]
+            changed = any(charge.get(key) != evidence['cost'].get(key)
+                          for key in ('total_usd', 'known_usd', 'status'))
+            if changed and charge.get('coverage') and not evidence['cost'].get('coverage'):
+                charge['coverage_basis'] = 'retained_ledger'
+            elif evidence['cost'].get('coverage'):
+                charge.pop('coverage_basis', None)
+            charge.update(deepcopy(evidence['cost']))
+            if evidence['usage'] is not None:
+                token_models[mid][scope] = deepcopy(evidence['usage'])
+            summary = evidence['timing']
+            clocks[mid][scope] = deepcopy(summary)
+            time_row = model if scope == 'total' else model['time_breakdown'][scope]
+            time_row['seconds'] = summary['mean_seconds']
+            if summary['complete_mean_seconds'] is None:
+                time_row['complete'] = False
+            elif time_row.get('complete') is False:
+                time_row.pop('complete')
+            if card is not None:
+                if evidence.get('cost_components') is not None:
+                    card['cost_components'][scope] = deepcopy(evidence['cost_components'])
+                else:
+                    card['cost_components'].pop(scope, None)
+    reference = comparison.get('reference_mix')
+    if reference:
+        usage = token_models[reference['id']]['total']
+        if usage['complete']:
+            reference['tokens'] = {key: usage[key] for key in reference['tokens']}
+
+
+def refresh_detail_resources(detail, model, cost, timing):
+    """Use the same adopted attempt basis as the current homepage resource charts."""
+    mid = model['id']
+    if model.get('presentation_eligibility', {}).get('ranked') is False:
+        return
+    row, = (row for row in cost['models'] if row['model_id'] == mid)
+    clocks, = (row['summaries'] for row in timing['models'] if row['id'] == mid)
+    adopted = cost.get('retry_resources', {}).get('models', {}).get(mid, {}).get('adopted')
+    charge = adopted['total']['cost'] if adopted else row
+    usage = (adopted['total']['usage'] if adopted else cost['token_reference']['models'].get(mid, {}).get('total'))
+    recorded = (charge.get('status') != 'observed'
+                and (charge.get('display_recorded_total') or row.get('display_recorded_total')
+                     or (usage or {}).get('display_recorded_total') or mid in RECORDED_COST_MODELS))
+    value = detail['cost']
+    changed = charge['total_usd'] != value.get('usd') or charge['status'] != value.get('status')
+    value.update(usd=charge['total_usd'], known_usd=charge['known_usd'], status=charge['status'],
+                 pricing_basis=row.get('pricing_basis'), display_recorded_total=bool(recorded))
+    if 'total_usd' in value:
+        value['total_usd'] = charge['total_usd']
+    coverage = charge.get('coverage') or row.get('coverage')
+    if coverage:
+        value['coverage'] = deepcopy(coverage)
+    if row.get('coverage_basis'):
+        value['coverage_basis'] = 'retained_ledger'
+    else:
+        value.pop('coverage_basis', None)
+    note = cost['token_reference'].get('notes', {}).get(mid)
+    if charge['status'] == 'estimated' and charge['known_usd'] is not None:
+        subtotal = f"${charge['known_usd']:.2f}"
+        value['note'] = {
+            'zh': f'采用作答的参考成本含估算，已核实小计 {subtotal}。' + (note or {}).get('zh', ''),
+            'en': f'The adopted reference cost includes estimates; the verified subtotal is {subtotal}. ' + (note or {}).get('en', ''),
+        }
+    elif note and charge['status'] != 'observed' and (changed or not value.get('note')):
+        value['note'] = deepcopy(note)
+    elif (row.get('new_test_resources') or {}).get('aggregate_covered_attempts'):
+        count = row['new_test_resources']['aggregate_covered_attempts']
+        value['note'] = {
+            'zh': f'{count} 次作答的费用有汇总账本，逐题明细缺失。',
+            'en': f'Aggregate billing covers {count} attempts with missing individual receipts.',
+        }
+    for clock in detail['timing']:
+        scope = clock['scope']
+        if scope not in clocks:
+            continue
+        summary = adopted[scope]['timing'] if adopted else clocks[scope]
+        clock.update(planned=summary['planned'], timed=summary['timed'],
+                     seconds=summary['complete_mean_seconds'])
+        if summary['complete_mean_seconds'] is None:
+            clock.update(complete=False, seconds=summary['mean_seconds'])
+        else:
+            clock.pop('complete', None)
 
 
 def refresh_detail(detail, model):
@@ -166,6 +340,8 @@ def projected_files(site):
     data = home['data']
     before = deepcopy(data['models'])
     edition.apply_assessment_weights(data)
+    refresh_adopted_resource_reference(home['supplemental']['cost-reference-data'],
+                                       home['supplemental']['timing-reference-data'])
     refresh_cost_scores(home['supplemental']['cost-reference-data'], data['models'])
     if data.get(THINKING):
         data[THINKING] = update_reasoning_output_scores(data[THINKING], before, data['models'],
@@ -181,6 +357,7 @@ def projected_files(site):
         controllers={old_notes: notes}))
     outputs[f'{VERSION}/data.json'] = json_asset(data)
     outputs[f'{VERSION}/downloads/cost-reference.json'] = json_asset(home['supplemental']['cost-reference-data'])
+    outputs[f'{VERSION}/downloads/timing-reference.json'] = json_asset(home['supplemental']['timing-reference-data'])
 
     details, profiles = {}, {}
     for model in data['models']:
@@ -190,6 +367,8 @@ def projected_files(site):
         detail = edition.read(site / path)
         model_detail = detail['data']['model_detail']
         refresh_detail(model_detail, model)
+        refresh_detail_resources(model_detail, model, home['supplemental']['cost-reference-data'],
+                                 home['supplemental']['timing-reference-data'])
         edition.remove_withdrawn_peers(model_detail, model_id)
         details[page] = detail
         if model_detail.get('profile'):

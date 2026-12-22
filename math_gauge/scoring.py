@@ -3307,21 +3307,13 @@ def score_neutral_revision_overlay(base, policy, *, revision, mode):
     return result
 
 
-def score_neutral_revision_completion(revision, *, base):
-    """Count selected continuations whose own three unrounded scores are full.
-
-    A failed delivery remains in the denominator. An unrun continuation keeps
-    an unknown upper bound, and an empty selection has no completion rate.
-    This count is independent of the baseline and the 80/20 score blend.
-    """
-    from .neutral_revision import RevisionInputs, MODES
-    if not isinstance(revision, RevisionInputs):
-        raise ValueError('Completion summary requires validated neutral revision inputs')
-    data = revision.for_score(base, mode=base.get('score_mode'))
-    counts = dict(selected=len(data['rows']), reviewed=0, delivery_failed=0, pending=0)
+def summarize_neutral_revision_scores(continuations):
+    """Count source-validated continuations using their own exact normalized scores."""
+    from .neutral_revision import MODES
+    counts = dict(selected=0, reviewed=0, delivery_failed=0, pending=0)
     full = 0
-    for row in data['rows']:
-        continuation = row['continuation']
+    for continuation in continuations:
+        counts['selected'] += 1
         status = continuation['status']
         if status == 'reviewed':
             counts['reviewed'] += 1
@@ -3340,6 +3332,35 @@ def score_neutral_revision_completion(revision, *, base):
     return dict(counts, full_count=count, full_rate=rate, settled=not counts['pending'])
 
 
+def score_neutral_revision_completion(revision, *, base):
+    """Count selected continuations whose own three unrounded scores are full.
+
+    A failed delivery remains in the denominator. An unrun continuation keeps
+    an unknown upper bound, and an empty selection has no completion rate.
+    This count is independent of the baseline and the 80/20 score blend.
+    """
+    from .neutral_revision import RevisionInputs
+    if not isinstance(revision, RevisionInputs):
+        raise ValueError('Completion summary requires validated neutral revision inputs')
+    data = revision.for_score(base, mode=base.get('score_mode'))
+    return summarize_neutral_revision_scores(row['continuation'] for row in data['rows'])
+
+
+def score_settled_neutral_revision_delta(base, revised):
+    """Compare source-validated settled reports at the same full100 weights."""
+    from .neutral_revision import MODES
+    if set(base) != set(MODES) or set(revised) != set(MODES):
+        raise ValueError('Neutral score delta requires the same three authenticated modes')
+    result = {}
+    for mode in MODES:
+        before, after = base[mode]['metrics']['earned'], revised[mode]['metrics']['earned']
+        if not all(metric.get('complete') is True and metric.get('exact') is not None
+                   and type(metric.get('confirmed')) in {int, float} for metric in (before, after)):
+            raise ValueError('Unresolved continuation scores have no settled full100 delta')
+        result[mode] = after['confirmed'] - before['confirmed']
+    return result
+
+
 def score_neutral_revision_delta(base, revised):
     """Return signed MC/RMC/SMC continuation gains in the fixed100-point frame.
 
@@ -3351,7 +3372,7 @@ def score_neutral_revision_delta(base, revised):
     from .neutral_revision import MODES, CONDITION, SOURCE, TARGET, VERSION
     if not isinstance(base,dict) or not isinstance(revised,dict) or set(base) != set(MODES) or set(revised) != set(MODES):
         raise ValueError('Neutral score delta requires the same three authenticated modes')
-    result = {}
+    selected = {}
     for mode in MODES:
         first = base[mode] if 'score_mode' in base[mode] else base[mode].get(CONDITION,{})
         last = revised[mode]
@@ -3370,12 +3391,8 @@ def score_neutral_revision_delta(base, revised):
                 or old_binding is None or metadata.get('base_report_sha256') != old_binding
                 or last.get('source_bindings',{}).get('neutral_revision_base_report_sha256') != old_binding):
             raise ValueError('Neutral score delta lost its selected model, condition or exact parent report')
-        before,after = first['metrics']['earned'],last['metrics']['earned']
-        if not all(metric.get('complete') is True and metric.get('exact') is not None
-                   and type(metric.get('confirmed')) in {int,float} for metric in (before,after)):
-            raise ValueError('Unresolved continuation scores have no settled full100 delta')
-        result[mode] = after['confirmed'] - before['confirmed']
-    return result
+        selected[mode] = first
+    return score_settled_neutral_revision_delta(selected, revised)
 
 
 def _assess_manuscript_fidelity(value, passed, fidelity, *, mode, completion, claim_detail, findings):

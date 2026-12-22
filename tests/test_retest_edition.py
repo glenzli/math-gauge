@@ -1,12 +1,15 @@
 from copy import deepcopy
+import json
 from pathlib import Path
 import unittest
 
 from math_gauge.scoring import (score_first_submission, score_fixed_route_similarity,
                                 score_retested_local_proofs, score_reweighted_supporting_research,
                                 score_written_retest_pending_revision)
-from scripts.project_retest_edition import (_check_replacements, add_model_profile_stylesheet,
-                                           attach_unsubmitted_reasons, read, selected_delivery)
+from scripts.project_retest_edition import (CONFIG, _check_replacements, add_model_profile_stylesheet,
+                                           attach_unsubmitted_reasons, bind_inherited_research_rows,
+                                           edition_page_files, read, selected_delivery)
+from scripts.project_v141_research_weights import refresh_detail_resources, refresh_resource_components
 from scripts.results_reasoning_comparison import (project_output_cap_adjustment, project_reasoning_comparison,
                                                   project_repeated_cap_collections,
                                                   reweight_reasoning_comparison)
@@ -14,6 +17,59 @@ from scripts.results_retry_resources import project_retry_resources
 
 
 class RetestEditionTests(unittest.TestCase):
+    def test_inherited_research_rows_require_the_selected_three_scores(self):
+        def report(value):
+            return {'metrics': {'independent_open_research': {'exact': value}}}
+
+        model = {'id': 'example', 'retry': {'combined': report(50)},
+                 'strict': {'nonlogical_retry_3': report(0)},
+                 'capability': {'nonlogical_retry_3': report(70)}}
+        row = {'id': 'example', 'score_modes': {
+            label: {'item': {'exact': value}} for label, value in [('SMC', 0), ('RMC', 50), ('MC', 70)]}}
+        data = {'models': [model], 'local_research_score_rows': [row]}
+        mismatched = deepcopy(data)
+        mismatched['local_research_score_rows'][0]['score_modes']['SMC']['item']['exact'] = 10
+        with self.assertRaisesRegex(ValueError, 'differs from the selected score'):
+            bind_inherited_research_rows(mismatched)
+        bind_inherited_research_rows(data)
+        self.assertEqual((row['edition'], row['source_edition']), ('1.4.1', '1.4.0'))
+        self.assertEqual(row['score_modes']['SMC']['item']['exact'], 0)
+
+    def test_detail_resources_use_adjusted_adopted_usage_and_partial_clock(self):
+        model = {'id': 'example'}
+        base = {'total_usd': 12, 'known_usd': 12, 'status': 'observed', 'coverage': {'complete': 4, 'planned': 4}}
+        revised = {'total_usd': 9, 'known_usd': 8, 'status': 'estimated'}
+        clock = {'mean_seconds': 62, 'complete_mean_seconds': None, 'planned': 2, 'timed': 2}
+        overlay = {'total': {'cost': revised, 'usage': {'display_recorded_total': True}, 'timing': clock}}
+        cost = {'models': [dict(base, model_id='example')],
+                'retry_resources': {'models': {'example': {'adopted': overlay}}},
+                'token_reference': {'models': {}}}
+        timing = {'models': [{'id': 'example', 'summaries': {'total': clock}}]}
+        detail = {'cost': {'usd': 12}, 'timing': [{'scope': 'total', 'seconds': 60}]}
+        refresh_detail_resources(detail, model, cost, timing)
+        self.assertEqual((detail['cost']['usd'], detail['cost']['known_usd']), (9, 8))
+        self.assertTrue(detail['cost']['display_recorded_total'])
+        self.assertEqual(detail['timing'][0]['seconds'], 62)
+        self.assertFalse(detail['timing'][0]['complete'])
+
+    def test_resource_breakdown_uses_the_selected_uniform_tariff(self):
+        usage = {'uncached_input_tokens': 1_000_000, 'cached_input_tokens': 1_000_000,
+                 'cache_write_input_tokens': 0, 'output_tokens': 1_000_000, 'total_tokens': 3_000_000}
+        base = {'label': 'Example · Standard base', 'rates': {
+            'uncached_input_tokens': 5, 'cached_input_tokens': .5, 'cache_write_input_tokens': None,
+            'output_tokens': 30}}
+        alternate = {'label': 'Example · long-context', 'rates': dict(base['rates'], output_tokens=45)}
+        card = {'tariffs': [base, alternate], 'cost_components': {}, 'same_mix_usd_per_million': None}
+        charge = {'status': 'observed', 'total_usd': 35.5, 'known_usd': 35.5}
+        cost = {'models': [dict(charge, model_id='example',
+                                api_reference={'calculation': 'uniform-standard-base-token-rates'})],
+                'token_reference': {'models': {'example': {'total': usage}}},
+                'resource_comparison': {'models': {'example': card}, 'reference_mix': {'tokens': usage}}}
+        refresh_resource_components(cost)
+        self.assertEqual(card['tariffs'], [base])
+        self.assertAlmostEqual(sum(card['cost_components']['total'].values()), 35.5)
+        self.assertAlmostEqual(card['same_mix_usd_per_million'], 35.5 / 3)
+
     def test_research_reweight_keeps_unknowns_and_signed_credit(self):
         weights = {'written': 30, 'lean': 25, 'research': 25,
                    'independent_open_research': 10, 'open_problems': 10}
@@ -74,6 +130,26 @@ class RetestEditionTests(unittest.TestCase):
         with_stylesheet = add_model_profile_stylesheet(original, page, stylesheet)
         self.assertIn(f'href="../../{stylesheet}"', with_stylesheet.split('</head>')[0])
         self.assertEqual(add_model_profile_stylesheet(with_stylesheet, page, stylesheet), with_stylesheet)
+
+    def test_model_detail_without_historical_edition_uses_registered_render_identity(self):
+        page = 'models/example/index.html'
+        envelope = {'schema': 'math-gauge.edition-page-data/v1', 'page': page, 'edition': '1.4.1',
+                    'data': {'benchmark_version': '1.4.1', 'ui_base_edition': '1.4.0',
+                             'model_detail': {'scores': {'strict': {'value': 52}}}}, 'supplemental': {}}
+        original = deepcopy(envelope)
+        registration = {'key': 'a' * 64, 'payload': '../../assets/data/old.js'}
+        for editions in ({'1.4.1': registration}, {'1.4.0': registration, '1.4.1': registration}):
+            with self.subTest(editions=tuple(editions)):
+                config = {'page': page, 'latest': '1.4.1', 'versions': editions, 'scripts': []}
+                document = '<script type="application/json" id="edition-config">' + json.dumps(config) + '</script>'
+                files = edition_page_files(page, envelope, document)
+                next_config = json.loads(CONFIG.search(files[page])[2])
+                projected = json.loads(files['data/editions/1.4.1/models/example/index.json'])
+                expected = '1.4.0' if '1.4.0' in editions else '1.4.1'
+                self.assertEqual(projected['data']['ui_base_edition'], expected)
+                self.assertIn(expected, next_config['versions'])
+                self.assertEqual(projected['data']['model_detail'], original['data']['model_detail'])
+                self.assertEqual(envelope, original)
 
     def test_reassesses_existing_written_family_and_equal_open_slot(self):
         assessment = read(Path(__file__).parents[1] / 'protocol/scoring-policy.json')

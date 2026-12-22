@@ -16,7 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from math_gauge.scoring import (_assessment_metric, score_first_submission,
-                                score_reweighted_supporting_research)
+                                score_reweighted_supporting_research,
+                                score_settled_neutral_revision_delta,
+                                summarize_neutral_revision_scores)
 from scripts import project_retest_edition as edition
 from scripts.project_v141_research_weights import (HOME, MANIFEST, VERSION, json_asset, refresh_cost_scores,
                                                    refresh_detail)
@@ -53,6 +55,34 @@ def check(condition, message):
         raise ValueError(message)
 
 
+def verified_open_progress(source, frozen):
+    path = source / 'diagnostic-review/open-proof-progress.json'
+    if not path.is_file():
+        return None
+    review = edition.read(path)
+    check(review['model_id'] == MODEL_ID and review['edition'] == edition.EDITION
+          and review['first_round_sha256'] == digest((source / 'intake/first-round-math.json').read_bytes())
+          and review['review_sha256'] == digest((source / 'review-open/review.json').read_bytes())
+          and review['diagnostics_sha256'] == digest((source / 'diagnostic-review/math-review.json').read_bytes()),
+          'Open-proof progress must bind the selected mathematical evidence')
+    slots = {row['slot_id']: row for row in frozen['slots']}
+    expected = {case + ':A1' for case in OPEN_PROOFS}
+    rows = review['slots']
+    check(len(rows) == len(expected) and {row['slot_id'] for row in rows} == expected,
+          'Open-proof progress must cover all five tasks')
+    for row in rows:
+        parent = slots[row['slot_id']]
+        check(row['delivery'] == parent['observed_outcome'] and row['final_sha256'] == parent['final_sha256']
+              and type(row['progress']) is int and 0 <= row['progress'] <= 3
+              and (row['final_sha256'] is not None or row['progress'] == 0),
+              'Open-proof progress and adopted delivery differ')
+    count = sum(row['progress'] >= 2 for row in rows)
+    check(review['reviewed'] == len(expected) and review['substantial'] == count
+          and review['substantial_threshold'] == 2 and review['candidate_calls'] == 0,
+          'Open-proof progress aggregate differs from its reviewed slots')
+    return f'{count}/{len(expected)}', digest(path.read_bytes())
+
+
 def metric(points, *, ceiling=100, planned=1, allow_negative=False):
     if points is None:
         floor = -ceiling if allow_negative else 0
@@ -67,17 +97,23 @@ def metric(points, *, ceiling=100, planned=1, allow_negative=False):
 
 
 def build_reports(first, neutral, active_score, weights, replacement_count):
+    """Project either the retained first round or its selected neutral revisions."""
     old_research = {key: first['weights_exact'][key] for key in GROUP_CHILDREN['research']}
-    view = neutral.get('selected_view', NEUTRAL_VIEW)
+    view = neutral.get('selected_view', NEUTRAL_VIEW) if neutral is not None else None
+    if neutral is None:
+        selected_slots = []
+        source_totals = first['first_round_math_exact_points']
+    else:
+        selected_slots = neutral['slots']
+        source_totals = {label: row['exact'] for label, row in neutral['scores'][view]['scores'].items()}
     reports = {}
     for mode, label in MODE_LABEL.items():
         leaves = {key: Fraction(row[label]) for key, row in first['subcategory_exact_points'].items()}
-        for row in neutral['slots']:
+        for row in selected_slots:
             leaves[row['subcategory']] += Fraction(row['credit'][view]['delta_benchmark_points'][label]['exact'])
         group_points = {key: sum(leaves[child] for child in children) for key, children in GROUP_CHILDREN.items()}
         total = max(Fraction(), sum(group_points.values()))
-        check(total == Fraction(neutral['scores'][view]['scores'][label]['exact']),
-              'The original neutral-cell sum differs from its reviewed total')
+        check(total == Fraction(source_totals[label]), 'The source-cell sum differs from its reviewed total')
         leaf_metrics = {key: metric(value, planned=FAMILIES[key]) for key, value in leaves.items()}
         # Research leaves retain exact source-bound point values through the policy change.
         for key in GROUP_CHILDREN['research']:
@@ -95,6 +131,64 @@ def build_reports(first, neutral, active_score, weights, replacement_count):
         reports[mode] = score_reweighted_supporting_research(report, source_weights=old_research,
             target_weights=weights['supporting_research_points'], group_weights=weights['category_points'])
     return reports
+
+
+def neutral_review_summary(first, neutral, active_score, weights, replacement_count, reports):
+    """Validate the adopted legacy return and summarize its exact continuation results."""
+    view = neutral.get('selected_view', NEUTRAL_VIEW)
+    check(first['model_id'] == neutral['model_id'] == MODEL_ID
+          and first['edition'] == neutral['edition'] == edition.EDITION,
+          'Neutral summary binds another model or edition')
+    check(Fraction(neutral['first_answer_weight']) == Fraction(4, 5)
+          and Fraction(neutral['neutral_answer_weight']) == Fraction(1, 5),
+          'The neutral blend differs from the retained policy')
+    check(all(Fraction(neutral['first_round_observed'][label]['exact']) ==
+              Fraction(first['first_round_math_exact_points'][label]) for label in MODE_LABEL.values()),
+          'Neutral summary binds another first-round total')
+    slots = neutral['slots']
+    parents = {row['slot_id']: row for row in first['slots']}
+    chosen = {row['case_id'] + ':A1' for row in slots}
+    check(len(slots) == len(chosen) == neutral['scored_delivered_neutral_count']
+          and chosen == set(first['neutral']['selected']), 'The selected neutral cases changed')
+
+    continuations = []
+    recoveries = 0
+    for row in slots:
+        parent = parents[row['case_id'] + ':A1']
+        check(parent['final_sha256'] == row['parent_final_sha256'], 'Neutral response binds another parent final')
+        credit = row['credit'][view]
+        state = row['window_state']
+        accepted = state in ('formal_in_first_window', 'collection_in_first_window')
+        if state == 'accepted_fault_recovery':
+            check(view == 'accepted_fault_recovery', 'Fault recovery needs its selected score view')
+            accepted = True
+            recoveries += 1
+        else:
+            check(accepted or state in ('collection_after_first_window', 'early_collection_after_interruption'),
+                  'Unknown neutral delivery window state')
+        scores = {}
+        for mode, label in MODE_LABEL.items():
+            original = Fraction(parent['exact_math_percent'][label])
+            corrected = Fraction(credit['credited_revision_percent'][label]['exact'])
+            blended = Fraction(credit['blended_task_percent'][label]['exact'])
+            delta = Fraction(credit['delta_benchmark_points'][label]['exact'])
+            check(original == Fraction(row['first_answer_math_percent'][label]['exact'])
+                  and blended == Fraction(4, 5) * original + Fraction(1, 5) * corrected
+                  and delta == Fraction(row['task_weight']) * (blended - original) / 100,
+                  'Neutral continuation does not reproduce its exact parent and blend')
+            scores[mode] = corrected / 100
+        if not accepted:
+            check(all(value == 0 for value in scores.values()), 'A failed neutral delivery received credit')
+        continuations.append(dict(status='reviewed' if accepted else 'delivery_failed',
+                                  scores=scores if accepted else None))
+
+    completion = summarize_neutral_revision_scores(continuations)
+    if recoveries:
+        completion['accepted_fault_recoveries'] = recoveries
+    before_reports = build_reports(first, None, active_score, weights, replacement_count)
+    delta = score_settled_neutral_revision_delta(before_reports, reports)
+    before = {mode: report['metrics']['earned']['confirmed'] for mode, report in before_reports.items()}
+    return completion, delta, before
 
 
 def unavailable_first_attempt(report, mode, weights):
@@ -352,14 +446,8 @@ def deliverables(site, source):
     ], planned=50)
     rate['timing_only_replays'] = 0
     data['first_submission']['models'].append(dict(model_id=MODEL_ID, **rate))
-    continued = neutral['slots']
-    zero_routes = sum(row['window_state'] not in ('formal_in_first_window', 'collection_in_first_window')
-                      for row in continued)
-    full = sum(all(row['credit'][NEUTRAL_VIEW]['credited_revision_percent'][label]['points'] == 100
-                   for label in MODE_LABEL.values()) for row in continued)
-    completed = dict(selected=10, reviewed=10, pending=0, delivery_failed=zero_routes,
-        settled=True, full_count=dict.fromkeys(('exact', 'lower', 'upper'), full),
-        full_rate=dict.fromkeys(('exact', 'lower', 'upper'), full * 10))
+    completed, revision_delta, before_neutral = neutral_review_summary(
+        frozen, neutral, data['active_score'], weights, replacement_count, reports)
     primary = 'nonlogical_retry_3'
     first_attempts = {mode: unavailable_first_attempt(report, mode, weights) for mode, report in reports.items()}
     for report in reports.values():
@@ -369,12 +457,15 @@ def deliverables(site, source):
         harness={'name': 'Claude Code CLI'}, harness_display_name='Claude Code CLI',
         ranking_complete_modes=list(edition.MODES), answer_delivery=delivery,
         presentation_eligibility=dict(ranked=True, status='listed'),
-        neutral_revision_completion=completed,
+        neutral_revision_completion=completed, neutral_revision_delta=revision_delta,
         evaluation_progress={primary: dict(planned=tasks, adjudicated=tasks, pending=0, pending_rounds=0, incomplete=False),
             'single_attempt': dict(planned=tasks, adjudicated=0, pending=tasks, pending_rounds=0, incomplete=True)})
     for mode in ('capability', 'strict'):
         model[mode] = {'single_attempt': first_attempts[mode], primary: reports[mode]}
     data['models'].append(model)
+    progress = verified_open_progress(source, frozen)
+    if progress is not None:
+        data['local_edition_preview']['open_progress'][MODEL_ID] = progress[0]
     set_model_display_order(data['models'])
     edition.apply_assessment_weights(data, weight_policy=weights)
     source_rows = {row['slot_id']: row for row in frozen['slots']}
@@ -394,7 +485,7 @@ def deliverables(site, source):
         breakdown[visibility] = dict(normal=counts['normal-final'], collected=counts['collected-final'],
             nonnormal=len(rows)-counts['normal-final'], planned=len(rows), unknown=0, reviewed=tasks, tasks=tasks)
     detail = dict(label=LABEL, harness='Claude Code CLI', harness_setup=dict(inherited=False, policies={}, version=None),
-        routes=[],
+        routes=[], before_neutral=before_neutral,
         categories=[dict(id=g['id'], weight=g['weight'], scores={mode:
             edition._detail_metric(report['contributions'][g['id']]) for mode,report in reports.items()})
             for g in data['policy']['groups']],
@@ -450,6 +541,8 @@ def deliverables(site, source):
             ('first_round', first_path), ('neutral_review', neutral_path),
             ('first_usage', initial_usage_path), ('neutral_usage', neutral_usage_path))},
     }
+    if progress is not None:
+        entry['evidence_sha256']['open_proof_progress'] = progress[1]
     adoption['models'][MODEL_ID] = entry
     adoption['selection_sha256'] = digest(edition.literal(
         {'previous': adoption['selection_sha256'], 'model_id': MODEL_ID, 'addition': entry}))
@@ -503,12 +596,14 @@ def recovery_deliverables(site, source, recovery, formal_timing_source=None):
     for mode, report in reports.items():
         report['submission_summary'] = deepcopy(delivery)
         edition.set_selected_report(model, mode, report)
-    settled = model['neutral_revision_completion']
-    check(settled['reviewed'] == neutral['scored_delivered_neutral_count'] ==
-          decision['within_original_windows'] + decision['recovered_task_count'] + decision['other_failed_revisions'],
+    settled, revision_delta, before_neutral = neutral_review_summary(
+        first, neutral, data['active_score'], weights, replacement_count, reports)
+    check(model['neutral_revision_completion']['selected'] == settled['selected'] ==
+          decision['within_original_windows'] + decision['recovered_task_count'] + decision['other_failed_revisions']
+          and settled['delivery_failed'] == decision['other_failed_revisions']
+          and settled.get('accepted_fault_recoveries', 0) == decision['recovered_task_count'],
           'The recovery changed the fixed revision coverage')
-    settled['delivery_failed'] = decision['other_failed_revisions']
-    settled['accepted_fault_recoveries'] = decision['recovered_task_count']
+    model.update(neutral_revision_completion=settled, neutral_revision_delta=revision_delta)
     edition.apply_assessment_weights(data, weight_policy=weights)
 
     slots = {row['slot_id']: row for row in edition.read(source / 'intake/selection.json')['slots']}
@@ -520,6 +615,7 @@ def recovery_deliverables(site, source, recovery, formal_timing_source=None):
     page = f'models/{MODEL_ID}/index.html'
     envelope = edition.read(site / f'data/editions/{edition.EDITION}/{page.removesuffix(".html")}.json')
     detail = envelope['data']['model_detail']
+    detail['before_neutral'] = before_neutral
     refresh_detail(detail, model)
     detail['cost'].update(timings['total']['cost'], usd=billing['total_usd'])
     for row in detail['timing']:
@@ -554,16 +650,86 @@ def recovery_deliverables(site, source, recovery, formal_timing_source=None):
     return files, data['models'], model, timings
 
 
+def neutral_summary_deliverables(site, source, recovery=None):
+    """Repair the neutral summary of an already selected result without changing its grades."""
+    home = edition.read(site / HOME)
+    data = home['data']
+    check(data == edition.read(site / f'{VERSION}/data.json'), 'The current board and its version data differ')
+    model, = (row for row in data['models'] if row['id'] == MODEL_ID)
+    adoption = edition.read(site / f'{VERSION}/adoption.json')['models'][MODEL_ID]
+    evidence = adoption['evidence_sha256']
+    first_path = source / 'intake/first-round-math.json'
+    first = edition.read(first_path)
+    if recovery is None:
+        check('recovery_decision' not in evidence, 'The current model uses an adopted recovery review')
+        score_path = source / 'neutral-return-20261207/settlement/scores.json'
+        decision = None
+    else:
+        decision_path = recovery / 'decision.json'
+        decision = edition.read(decision_path)
+        score_path = recovery / 'scores.json'
+        check(digest(decision_path.read_bytes()) == evidence.get('recovery_decision')
+              and digest(score_path.read_bytes()) == decision['settlement_sha256']
+              and decision['collection_gate_applied'], 'The selected fault recovery evidence differs from adoption')
+    neutral = edition.read(score_path)
+    check(digest(first_path.read_bytes()) == evidence['first_round'] == neutral['sources']['baseline']['sha256']
+          and digest(score_path.read_bytes()) == evidence['neutral_review'],
+          'The selected first-round or neutral evidence differs from adoption')
+    if decision is not None:
+        check(neutral['selected_view'] == decision['score_selection'], 'The selected recovery score view changed')
+
+    weights = edition.read(edition.ASSESSMENT_WEIGHTS)
+    replacement_count = edition.selected_result(model)['replacement_coverage']['planned']
+    reports = build_reports(first, neutral, data['active_score'], weights, replacement_count)
+    for mode, report in reports.items():
+        current = edition.selected_result(model, mode)
+        check(all(current[key] == report[key] for key in ('metrics', 'contributions', 'replacement_coverage')),
+              'MiniMax summary cannot change the selected mathematical report')
+    completion, delta, before = neutral_review_summary(
+        first, neutral, data['active_score'], weights, replacement_count, reports)
+    check(completion['selected'] == adoption['neutral_revisions'], 'The adopted neutral denominator changed')
+    if decision is not None:
+        check(completion['reviewed'] == decision['within_original_windows'] + decision['recovered_task_count']
+              and completion['delivery_failed'] == decision['other_failed_revisions']
+              and completion.get('accepted_fault_recoveries', 0) == decision['recovered_task_count'],
+              'The neutral summary differs from the selected recovery decision')
+    model.update(neutral_revision_completion=completion, neutral_revision_delta=delta)
+
+    page = f'models/{MODEL_ID}/index.html'
+    envelope = edition.read(site / f'data/editions/{edition.EDITION}/{page.removesuffix(".html")}.json')
+    envelope['data']['model_detail']['before_neutral'] = before
+    files = edition.edition_page_files(page, envelope, (site / page).read_text())
+    document = (site / 'index.html').read_text()
+    configuration = json.loads(edition.CONFIG.search(document)[2])
+    note_script, = (script for script in configuration['scripts']
+                    if Path(script).name.split('.', 1)[0] == 'edition-notes')
+    assets = edition.DisplayAssets(files)
+    updated_notes = assets.add('assets/edition-notes.js',
+                              (ROOT / 'scripts/templates/edition-notes.js').read_bytes())
+    files.update(edition.edition_page_files('index.html', home, document,
+                                            controllers={note_script: updated_notes}))
+    files[f'{VERSION}/data.json'] = json_asset(data)
+    files[MANIFEST] = json.dumps(sorted(set(edition.read(site / MANIFEST)) | files.keys()), ensure_ascii=False, indent=2) + '\n'
+    return files, dict(completion=completion, delta=delta, before=before)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--site', type=Path, default=ROOT / 'site')
     p.add_argument('--evidence', type=Path, required=True)
     p.add_argument('--recovery', type=Path, help='Privately authorized neutral recovery evidence for an existing MiniMax row')
     p.add_argument('--formal-timing', type=Path, help='Verified private formal timing supplement for the selected neutral returns')
+    p.add_argument('--neutral-summary-only', action='store_true', help='Refresh only the selected neutral score summary')
     p.add_argument('--out', type=Path, required=True)
     args = p.parse_args()
     check(not args.out.exists(), 'Choose a fresh temporary staging directory')
     check(args.formal_timing is None or args.recovery is not None, 'Formal timing requires the selected neutral recovery')
+    if args.neutral_summary_only:
+        check(args.formal_timing is None, 'A neutral summary update does not revise formal timing')
+        files, summary = neutral_summary_deliverables(args.site, args.evidence, args.recovery)
+        edition.install(files, args.out)
+        print(json.dumps(summary, ensure_ascii=False))
+        return
     if args.recovery is None:
         files, models, model, resources = deliverables(args.site, args.evidence)
     else:

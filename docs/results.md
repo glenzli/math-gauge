@@ -1,6 +1,6 @@
 # 当前完整结果
 
-当前评测版为 **1.4.1**。下表列出 27 个已结算配置，以 100 分为满分，默认按 SMC 排序。 [1.4.1 评分口径](scoring-guide.md#141-评测口径) · [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
+当前评测版为 **1.4.1**。下表列出 28 个已结算配置，以 100 分为满分，默认按 SMC 排序。 [1.4.1 评分口径](scoring-guide.md#141-评测口径) · [在线榜单](https://glenzli.com/benchmarks/math-gauge/?lang=zh)
 
 ## 当前成绩
 
@@ -19,6 +19,7 @@
 | Terra 6.1 (max) | 60.51 | 78.72 | 79.99 |
 | Sol 6 (max) | 56.05 | 80.87 | 83.11 |
 | Terra 6.1 (xhigh) | 54.43 | 72.38 | 73.92 |
+| [Gemini Helium (xhigh)](../site/models/gemini-4-helium-xhigh/index.html) | 52.87 | 73.78 | 86.20 |
 | Gemini 4 Carbon (medium) | 51.43 | 74.99 | 87.29 |
 | Gemini 4 Neon (xhigh) | 49.90 | 79.29 | 88.08 |
 | Claude Opus 5.5 (max) | 48.21 | 80.66 | 84.82 |
@@ -33,6 +34,8 @@
 | [DeepSeek v4.1 Flash `1017`](../site/models/deepseek-v4.1-flash-1017/index.html) | 20.23 | 50.18 | 65.27 |
 | GLM 5.4 (max) | 15.34 | 50.12 | 59.96 |
 | MiniMax M4 (max) | 7.44 | 29.55 | 38.36 |
+
+Gemini Helium (xhigh) 使用 AGY CLI 完成全部 50 次规定交付和 19 道中性续答，均为首次有效尝试正常终稿。续答三项均满 1 道。数学画像十一轴和数学风格六轴已核定，五道开放证明均有实质推进，SMC 为 0。主动额外成果首答观察核实 44 组，覆盖五份手稿。69 次用量与有效时间记录完整，官方 Standard API 参考成本 **$265.55**，22 个固定共同计时样本的均时为 52.31 分钟。 [模型详情](../site/models/gemini-4-helium-xhigh/index.html) · [Google 定价](https://aistudio.google.com/docs/pricing#gemini-helium)
 
 DeepSeek V4.1 Flash 1214 使用 Claude Code 完成评测。50 次规定交付中有 44 份正常终稿、4 份催收稿和 2 次未交卷，另结算 23 道中性续答。采用作答的 API 参考成本为 **$17.40**，按 DeepSeek 峰时费率折算。 [模型详情](../site/models/deepseek-v4.1-flash-1214/index.html) · [DeepSeek 定价](https://api-docs.deepseek.com/quick_start/pricing/)
 

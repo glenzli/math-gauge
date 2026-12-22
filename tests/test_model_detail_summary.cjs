@@ -7,7 +7,7 @@ const routeStyle = require('../scripts/templates/mathematical-style.js');
 
 const source = fs.readFileSync(path.join(__dirname, '../scripts/templates/model-detail-summary.js'), 'utf8');
 
-function render(unsubmitted = [], routes) {
+function render(unsubmitted = [], routes, harnessSetup = {policies:{}}) {
   class Element {
     constructor(tag, text, cls) {
       this.tag = tag;
@@ -32,7 +32,7 @@ function render(unsubmitted = [], routes) {
   const d = {benchmark_version:'1.4.1', model_detail:{
     label:'Example', scores, categories:[], routes:peers, supporting_routes:peers, timing:[],
     delivery_groups:{public:group,private:group}, deliveries:{normal:2,planned:2},
-    attempts:{}, notes:[], harness_setup:{policies:{}}, unsubmitted_reasons:unsubmitted,
+    attempts:{}, notes:[], harness_setup:harnessSetup, unsubmitted_reasons:unsubmitted,
   }};
   vm.runInNewContext(source, {
     MG:{d,state:{lang:'zh'},node,f:String,start:show=>show(),
@@ -59,6 +59,9 @@ test('detail route groups omit insufficient pairs and mark a limited rating', ()
   const labels = group.children[0].children[0].children[1].children;
   assert.deepEqual(labels.map(child=>child.text), ['limited']);
   assert.equal(labels[0].dataset.routeCoverage,'limited');
+  const badge = group.children[0].children[0].children[0];
+  assert.equal(badge.style.backgroundColor,routeStyle.similarityTone(80).background);
+  assert.equal(badge.style.color,routeStyle.similarityTone(80).color);
   assert.ok(group.children[1].classes.has('detail-route-scope'));
 });
 
@@ -69,4 +72,13 @@ test('only confirmed missing submissions receive a reason list', ()=>{
   assert.equal(shown.children[1].children.length,1);
   assert.equal(shown.children[1].children[0].children[0].text,reason.label.zh);
   assert.equal(find(render()('model-delivery')),undefined);
+});
+
+test('missing optional harness policies keep the run details visible', ()=>{
+  for (const setup of [{inherited:false}, null]) {
+    const panel = render([], undefined, setup)('detail-runtime');
+    const runtime = panel.children.find(child=>child.classes.has('detail-runtime-list'));
+    assert.ok(runtime.children.some(child=>child.tag==='dt'&&child.text==='重试与排除'));
+    assert.ok(!runtime.children.some(child=>child.tag==='dt'&&child.text==='运行环境'));
+  }
 });

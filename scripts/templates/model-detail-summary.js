@@ -80,7 +80,7 @@
    formal:['整章形式化','Full-chapter formalization'],
   };
   for(const row of detail.timing){
-   if(row.seconds!=null)add(t(...timeLabels[row.scope]),(row.seconds/60).toFixed(1)+t(' 分钟',' min'));
+   if(row.seconds!=null)add(t(...timeLabels[row.scope]),(row.complete===false?'≈ ':'')+(row.seconds/60).toFixed(1)+t(' 分钟',' min'));
   }
   if(retest&&detail.retest_timing){
    const row=detail.retest_timing;
@@ -89,12 +89,15 @@
     t('本轮新增 ','Added in this retest ')+(row.selected_seconds/60).toFixed(1)+t(' 分钟',' min'));
   }
   const cost=detail.cost;
-  const recorded=cost?.display_recorded_total===true&&cost.usd==null&&cost.known_usd!=null;
+  const recorded=cost?.display_recorded_total===true&&(cost.usd??cost.known_usd)!=null;
   if(cost){
    const note=cost.free?t('按 OpenAI 当前规则免费','Free under current OpenAI rules'):
-    cost.coverage?t('用量覆盖 ','Usage coverage ')+cost.coverage.complete+'/'+cost.coverage.planned:null;
-   const amount=cost.free?'$0':cost.usd!=null?'$'+f(cost.usd):
-    recorded?'$'+f(cost.known_usd)+'*':cost.known_usd!=null?'≥ $'+f(cost.known_usd):'—';
+    cost.coverage?(cost.coverage_basis==='retained_ledger'?t('留档回执 ','Retained receipts '):t('用量覆盖 ','Usage coverage '))+
+     cost.coverage.complete+'/'+cost.coverage.planned:null;
+   const amount=cost.free?'$0':recorded?'$'+f(cost.usd??cost.known_usd)+'*':
+    cost.status==='estimated'&&cost.usd!=null?'≈ $'+f(cost.usd):
+    cost.status==='partial'&&(cost.usd??cost.known_usd)!=null?'≥ $'+f(cost.usd??cost.known_usd):
+    cost.usd!=null?'$'+f(cost.usd):cost.known_usd!=null?'≥ $'+f(cost.known_usd):'—';
    add(t('API 参考总成本','Total API-equivalent cost'),amount,note);
   }
   const total=detail.timing.find(row=>row.scope==='total');
@@ -116,7 +119,7 @@
   const entry=(title,value)=>table.append(node('dt',title),node('dd',value));
   entry('Harness',detail.harness);
 
-  const setup=detail.harness_setup,env=setup.version?[setup.version]:[],policies=setup.policies;
+  const setup=detail.harness_setup??{},env=setup.version?[setup.version]:[],policies=setup.policies??{};
   if(policies.local_tools_allowed===true)env.push(t('允许本地工具','Local tools allowed'));
   if(policies.tool_network_access===false)env.push(t('工具禁网','Network disabled for tools'));
   if(policies.search_allowed===false)env.push(t('禁止搜索','Search disabled'));
@@ -217,7 +220,7 @@
   }
   for(const {level,observed,peers} of groups.values()){
    const row=node('div',null,'detail-route-band');
-   const color=peers[0].peer.tone;
+   const color=fixed&&routeStyle?routeStyle.similarityTone(level==null?null:100-level):peers[0].peer.tone;
    const text=level==null?t('无估计','No estimate'):fixed?String(level/10):'≈'+level+(observed?'*':'');
    const badge=node('dt',text,'detail-route-tone mono');
    badge.style.backgroundColor=color.background;badge.style.color=color.color;
@@ -331,6 +334,13 @@
     summary.append(metric(t('一次交卷成功率','First-attempt submission rate'),rate,result));
    }
    section.append(summary);
+   if(overall.legacy_cutoff_content){
+    const count=overall.legacy_cutoff_content;
+    section.append(node('p',t(
+     `历史版另有 ${count} 份强收截止稿，沿用原版评分规则。`,
+     `The historical edition also retained ${count} cutoff submissions under its original scoring rules.`),
+     'detail-delivery-note panel-desc'));
+   }
    if(first?.timing_only_replays){
     const count=first.timing_only_replays;
     section.append(node('p',t(

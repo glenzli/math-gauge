@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import json
+import math
 from pathlib import Path
 import posixpath
 import re
@@ -86,9 +87,26 @@ def apply_assessment_weights(data, *, weight_policy=None):
 def refresh_rankings(data):
     for field in ('models', 'profile_models', 'local_open_models', 'pending_models'):
         mark_withdrawals(data.get(field, ()), data['benchmark_version'])
+    if data['benchmark_version'] == EDITION:
+        bind_inherited_research_rows(data)
     data['category_leaderboards'] = category_rankings(data['models'], data['policy']['groups'])
     data['gap_diagnostics'] = gap_diagnostics(data['models'])
     data['chart_scenes'] = chart_scenes(data)
+
+
+def bind_inherited_research_rows(data):
+    """Register unchanged independent-research views in the receiving edition."""
+    models = {model['id']: model for model in data['models']}
+    modes = {'MC': 'capability', 'RMC': 'partial', 'SMC': 'strict'}
+    for row in data.get('local_research_score_rows', ()):
+        if row.get('edition') is not None or row['id'] not in models:
+            continue
+        for label, mode in modes.items():
+            item = row['score_modes'][label]['item']['exact']
+            score = selected_result(models[row['id']], mode)['metrics']['independent_open_research']['exact']
+            if item is None or score is None or not math.isclose(item, score, rel_tol=0, abs_tol=1e-8):
+                raise ValueError('An inherited independent-research row differs from the selected score')
+        row.update(edition=EDITION, source_edition=SOURCE_EDITION)
 
 
 def selected_delivery(before, cases):
@@ -282,19 +300,7 @@ def add_model_profile_stylesheet(document, page, stylesheet):
 
 def edition_page_files(page, envelope, document, *, controllers=None):
     """Register one page payload and only the controllers it needs."""
-    body = literal(display_data(envelope))
-    key = digest(body)
-    asset = 'assets/data/' + key + '.js'
-    files = {
-        f'data/editions/{EDITION}/' + page.removesuffix('.html') + '.json': body + '\n',
-        asset: 'window.MGEditionData(' + literal(key) + ',' + body + ');\n',
-    }
     document = display_model_name_html(page, display_html(page, document))
-    assets = DisplayAssets(files)
-    templates = Path(__file__).with_name('templates')
-    if LOADER_SCRIPT.search(document):
-        loader = assets.add('assets/edition-loader.js', edition_loader_source(templates))
-        document = LOADER_SCRIPT.sub(lambda match: match[1] + relative(page, loader) + match[2], document)
     matched = CONFIG.search(document)
     if matched is None:
         raise ValueError('The shared edition configuration is missing')
@@ -302,6 +308,28 @@ def edition_page_files(page, envelope, document, *, controllers=None):
     if (configuration['page'] != page
             or not {SOURCE_EDITION, EDITION}.intersection(configuration['versions'])):
         raise ValueError('The shared page has no retained 1.4 context')
+
+    # A newly listed model can use the current detail shell without having a
+    # result in 1.4.0. Its render identity must name a registered edition.
+    if (envelope['data'].get('model_detail') is not None
+            and envelope['data'].get('ui_base_edition') == SOURCE_EDITION
+            and SOURCE_EDITION not in configuration['versions']):
+        envelope = deepcopy(envelope)
+        envelope['data']['ui_base_edition'] = EDITION
+
+    body = literal(display_data(envelope))
+    key = digest(body)
+    asset = 'assets/data/' + key + '.js'
+    files = {
+        f'data/editions/{EDITION}/' + page.removesuffix('.html') + '.json': body + '\n',
+        asset: 'window.MGEditionData(' + literal(key) + ',' + body + ');\n',
+    }
+    assets = DisplayAssets(files)
+    templates = Path(__file__).with_name('templates')
+    if LOADER_SCRIPT.search(document):
+        loader = assets.add('assets/edition-loader.js', edition_loader_source(templates))
+        document = LOADER_SCRIPT.sub(lambda match: match[1] + relative(page, loader) + match[2], document)
+        matched = CONFIG.search(document)
     configuration['latest'] = EDITION
     configuration['versions'][EDITION] = {'key': key, 'payload': relative(page, asset),
         'label': {'en': EDITION, 'zh': EDITION}, 'status': {'en': '', 'zh': ''}}

@@ -145,11 +145,11 @@
    'First answers use independent contexts. Local tools and installed public dependencies are allowed. External retrieval and tool networking are prohibited. The first normal final is captured within the task’s time limit. Original answers, explicitly delivered files and actual run conditions are preserved.'));
   if(retestEdition){
    flow.append(node('p',text(
-    '新施考中，开放证明超时直接收卷，其余交付首次超时可同条件重试一次。每次确认单次生成触顶后，只要原会话可接续且原定时间、正式总输出和预留额度仍有余额，就可继续同一次作答。各段输出累计计入原预算。预算内收到首份有效终稿，三分按原量规评。',
-    'In new exams, open proofs enter collection on timeout. Other deliveries may retry once on the same terms. After each verified per-generation output cap, continue the same attempt if the session can resume and the original deadline, total output allowance and continuation reserve permit. Each segment counts against the original budget. The first valid final within those limits is scored under the original rubric.')),
+    '执行政策 v4 的新施考中，开放证明超时直接收卷，其余交付首次超时可同条件重试一次。每次确认单次生成触顶后，只要原会话可接续且当前阶段还有时间，就继续同一次作答或收卷。整题累计输出和续接预留不设上限，各段用量均留档。正式时限内收到首份有效终稿，三分按原量规评。',
+    'Under execution policy v4, open proofs enter collection on timeout. Other deliveries may retry once on the same terms. After each verified native per-generation output cap, continue the same attempt if the session can resume and the current phase has time remaining. There is no aggregate output or continuation-reserve limit. All segment usage is recorded. The first valid final within the formal deadline is scored under the original rubric.')),
     node('p',text(
-     '开放证明超时、其他交付重试仍超时，或正式总输出或续接预留耗尽时，在同一会话开启一次 15 分钟收卷窗。有效补交稿按原量规评 MC、RMC，SMC 为 0。收卷窗结束仍无有效终稿，MC、RMC、SMC 全部为 0。已交卷的数学或工程交付错误直接结算。',
-     'An open-proof timeout, a second timeout for other deliveries, or exhaustion of the formal output budget or continuation reserve opens one 15-minute collection window in the same session. A valid submission in that window is scored for MC and RMC under the original rubric, with zero SMC. If the window closes without a valid final, all three scores are zero. Mathematical and engineering delivery errors in submitted answers are assessed as delivered.')));
+     '开放证明超时、其他交付重试仍超时时，在同一会话开启一次 15 分钟收卷窗。有效补交稿按原量规评 MC、RMC，SMC 为 0。收卷窗结束仍无有效终稿，MC、RMC、SMC 全部为 0。历史答卷保留其实际冻结的执行条件。',
+     'An open-proof timeout or a second timeout for other deliveries opens one 15-minute collection window in the same session. A valid submission in that window is scored for MC and RMC under the original rubric, with zero SMC. If the window closes without a valid final, all three scores are zero. Historical deliveries retain their actual execution conditions.')));
    const policy=node('a',text('1.4.1 新施考执行政策','1.4.1 policy for new exams'));
    policy.href='versions/1.4.1/exam-execution-policy.json';
    flow.append(policy);
@@ -358,7 +358,9 @@
      const completion=completionFor(model),full=completion?.selected>0&&completion.full_rate?.exact===1&&completion.full_count?.exact===completion.selected;
      return [node('span',model.label),completion?String(completion.selected):'—',node('span',fullRate(completion),full?'revision-full-rate':''),...['strict','partial','capability'].map(mode=>signed(model.neutral_revision_delta?.[mode]))];
     }));
-    content.append(node('p',(currentGuide||retainedV7)?text(
+    content.append(node('p',retestEdition?text(
+     '1.4.1 新测配置的增量按本版权重计算，继承的续答档案保留原评分权重。满分率以续答自身三项未舍入分数为准，分母包含全部入选续答。各模型的入选题集合由自己的首答失分决定。',
+     'Gains for configurations tested in 1.4.1 use this edition’s weights. Inherited continuation records retain their original weights. Full-score rate uses each continuation’s own unrounded scores and includes every selected task. Each model’s selection follows its own first-answer losses.'): (currentGuide||retainedV7)?text(
      `此处显示原续答档案中的增量，沿用来源的35／35／30框架。满分率以续答自身三项未舍入分数为准，分母涵盖应跑的续答。${d.benchmark_version.replace(/\.0$/,'')} 总分按本版规则汇总。`,
      `This shows gains from the source continuation records in their original 35/35/30 frame. Full-score rate uses each continuation’s own unrounded scores and covers all required continuations. The ${d.benchmark_version} total uses this edition’s aggregation.`):isIndependent?text('增量保留1.2基底的35／35／30框架，相对1.1首答按20%计入；不是1.3总分增量。满分率须续答自身三项未舍入分数全满，分母含未交卷、不含免测首答。','Gains retain the 1.2 baseline 35/35/30 frame, relative to 1.1 first answers and weighted at 20%; they are not 1.3 overall-score gains. Full-score rate requires all three own unrounded revision scores to be full, includes failed deliveries and excludes exempt first answers.'):text('相对1.1首答、按20%计入总分的增量，可为负。满分率须续答三项未舍入分数全满；分母含未交卷，不含首答免测题。','Gains over 1.1 first answers, weighted at 20%; decreases remain. Full-score rate requires all three unrounded continuation scores to be full, includes failed deliveries, and excludes exempt first answers.')));
     delta.append(content);
