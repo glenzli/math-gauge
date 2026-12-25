@@ -50,6 +50,9 @@ All three scores use the same answers selected by the rules and a **100-point sc
 
 A non-Lean base task gets one neutral revision when any of its three scores is confirmed below full credit. Each score then uses **80% of the first answer plus 20% of the revision**. Independent open research combines **mathematical taste and research capacity at 2:1** before entering the overall score. [Scoring guide](docs/scoring-guide.md#english) · [Revision protocol](protocol/neutral-revision.md)
 
+> [!NOTE]
+> Math Gauge sets time limits by task type and difficulty and specifies when and how often a model can retry. Models that need long reasoning runs to finish may miss the deadline and score lower, particularly on SMC. Differences in time and retry budgets can help explain why rankings differ from those on general-purpose leaderboards. [Time limits and retry rules](protocol/execution-policy-v1.4.1.md#english-summary)
+
 ## Current results
 
 [Gemini Helium (xhigh)](https://glenzli.com/benchmarks/math-gauge/models/gemini-4-helium-xhigh/?edition=1.4.1&lang=en) has completed testing and review, bringing edition 1.4.1 to **28 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)

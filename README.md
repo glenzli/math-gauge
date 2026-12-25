@@ -52,6 +52,9 @@ Math Gauge 是一套面向数学工作的模型评测，涵盖书面证明、Lea
 
 非 Lean 基础题中，任一分数确认未满的题续答一次，三种分数均按 **80% 首答＋20% 续答**折算。独立开放研究先按**数学品味与研究能力 2∶1**合成，再计入总分。 [规则与评分索引](docs/scoring-guide.md) · [续答规则](protocol/neutral-revision.md)
 
+> [!NOTE]
+> Math Gauge 根据题型和难度设定作答时限，并规定何时可以重试以及最多重试几次。依赖长时间推理才能交卷的模型，可能因超时而得分较低，尤其是 SMC。作答预算的差异，是 Math Gauge 与通用榜单排名可能不同的一个原因。 [作答与重试规则](protocol/execution-policy-v1.4.1.md)
+
 ## 当前结果
 
 [Gemini Helium (xhigh)](https://glenzli.com/benchmarks/math-gauge/models/gemini-4-helium-xhigh/?edition=1.4.1&lang=zh) 的测试和评审已完成。1.4.1 榜单列出 **28 个已结算配置**。结果经 AI 审核，部分由人工抽审。补测采用统一的重试、续接和 15 分钟收卷规则。 [完整结果](docs/results.md) · [补测协议](protocol/execution-policy-v1.4.1.md) · [审核方式](docs/review-process.md)
