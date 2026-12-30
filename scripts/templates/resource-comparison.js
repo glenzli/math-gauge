@@ -438,8 +438,9 @@
    comparisonNav.setAttribute('aria-label',t('chartsNav'));
    spendingLink.textContent=t('chart');allocationLink.textContent=t('allocationLink');
   }
-  spending.heading.textContent=t('chart');spending.subtitle.textContent=t('chartHint');
-  allocation.heading.textContent=t('allocation');allocation.subtitle.textContent=t('allocationHint');
+  const basis=retries?retries.basis()+' · ':'';
+  spending.heading.textContent=t('chart');spending.subtitle.textContent=basis+t('chartHint');
+  allocation.heading.textContent=t('allocation');allocation.subtitle.textContent=basis+t('allocationHint');
   buttons(scopeButtons,scopes,scope,key=>{scope=key;plot();priceDetails()},'scope');
   buttons(metricButtons,['output','tokens','cost'],metric,key=>{metric=key;taskBars()},'metric');
   plot();priceDetails();taskBars();proofDetails();

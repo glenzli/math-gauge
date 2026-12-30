@@ -3,11 +3,21 @@
  const submissionBoard=d.first_submission;
  if(d.benchmark_version==='1.4.1'){
   const key=node('span',null,'delivery-stripe-key'),swatch=node('i',null,'delivery-stripe-mark'),label=node('span');
+  const scope=node('p',null,'panel-desc'),categoryNote=document.querySelector('.category-ranking-note');
+  scope.dataset.original='';scope.id='overall-ranking-scope';
+  if(categoryNote)categoryNote.dataset.original='';
   swatch.setAttribute('aria-hidden','true');
   label.id=MG.deliveryLegendId;
   key.append(swatch,label);
-  el('leaderboard-desc').after(key);
-  const localize=()=>label.textContent=state.lang==='en'?'Striped · missing submissions':'斜纹 · 有未交卷';
+  el('leaderboard-desc').after(scope,key);
+  const localize=()=>{
+   const en=state.lang==='en';
+   label.textContent=en?'Striped · missing submissions':'斜纹 · 有未交卷';
+   scope.textContent=en?'Scores cover 45 tasks, including adopted answers and neutral continuations.':
+    '45 项任务按类别权重汇总，计入采用答卷和采纳的中性续答。';
+   if(categoryNote)categoryNote.textContent=en?'Each tab scores its own tasks out of 100 and ranks by the selected metric.':
+    '各分类只计本类任务，按百分制展示，并按所选分数独立排序。';
+  };
   window.addEventListener('mg:updated',localize);
   localize();
  }

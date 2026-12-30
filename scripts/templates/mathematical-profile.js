@@ -447,6 +447,11 @@
  function mount(win){
   const document=win.document,section=document.getElementById('mathematical-profile');if(!section)return null;
   const display=win.MG,data=display?.d||win.MGResults?.data;
+  function labeledModel(tag,model,cls){
+   const name=node(tag,display?.compactModelLabel?.(model)??model.label,cls);
+   display?.appendModelSnapshot?.(name,model);
+   return name;
+  }
   const current=fixedRevisionStage(data);
   const rankPathsEnabled=data?.benchmark_version==='1.4.1';
   const compare=display?.compareScores?((a,b)=>display.compareScores(a,b,'strict')):((a,b)=>a.id.localeCompare(b.id));
@@ -587,7 +592,7 @@
    views.axisSelect.value=axis;
    views.plot.setAttribute('aria-label',definition.label[lang]+' · '+viewText(profileViewCopy.scale));
    const {ranked,unknown}=rankAxis(models,axis),content=[];
-   const label=model=>{const name=node('span',undefined,'mp-rank-model');appendLogo(name,model);name.append(node('span',model.label));return name;};
+   const label=model=>{const name=node('span',undefined,'mp-rank-model');appendLogo(name,model);name.append(labeledModel('span',model));return name;};
    if(ranked.length){
     const scale=node('div',undefined,'mp-rank-scale'),ticks=node('div',undefined,'mp-rank-ticks'),rows=node('ol',undefined,'mp-rank-rows');
     scale.setAttribute('aria-hidden','true');ticks.append(...[0,20,40,60,80,100].map(n=>node('span',String(n))));scale.append(ticks);
@@ -753,7 +758,7 @@
     const sample=svg('svg',{viewBox:'0 0 40 18','aria-hidden':'true'});sample.append(svg('line',{x1:1,y1:9,x2:39,y2:9,stroke:style.color,'stroke-width':2,'stroke-dasharray':style.dash}));
     if(!compact)marker(sample,style.marker,20,9,style.color);
     button.append(sample);appendLogo(button,model);
-    const identity=node('span'),name=node('span',model.label,'mp-legend-name');
+    const identity=node('span'),name=labeledModel('span',model,'mp-legend-name');
     identity.append(name);const detail=compact?'':settledCoverage(model);if(detail)identity.append(node('span',detail,'mp-legend-coverage'));
     if(!compact&&!exploring&&stage==='revision'&&model.neutral_revision_completion){const detail=model.neutral_revision_completion,rate=detail.full_rate?.exact,delta=model.neutral_revision_delta?.strict;
      identity.append(node('span',detail.selected+' '+t('continued')+' · '+t('full')+' '+(rate==null?'—':format(rate*100)+'%')+' · ΔSMC '+(delta==null?'—':(delta>0?'+':'')+format(delta)),'mp-revision-summary'))}
@@ -762,7 +767,7 @@
   }
   function renderTable(displayed){const table=el('values'),caption=node('caption',exploring?t('table'):current?viewText(profileViewCopy.tableCaption):t('table'));caption.className='mp-sr-only';const head=node('thead'),row=node('tr');const first=node('th',t('model'));first.scope='col';row.append(first);
    axes.forEach(axis=>{const cell=node('th',axis.label[lang]);cell.scope='col';cell.title=axis.description[lang];row.append(cell)});head.append(row);const body=node('tbody');
-   for(const model of displayed){const tr=node('tr'),name=node('th',model.label);name.scope='row';tr.append(name);
+   for(const model of displayed){const tr=node('tr'),name=labeledModel('th',model);name.scope='row';tr.append(name);
     axes.forEach(axis=>{const metric=metrics(model)[axis.id],cell=node('td');
      if(metric.exact===null){cell.className='mp-uncertain';
       if(exploring)cell.append(node('span','—','mp-axis-value'));
@@ -873,7 +878,7 @@
    el('controls').replaceChildren(...items);
    const groups=new Map();for(const model of models){const style=brand(model);if(!groups.has(style.key))groups.set(style.key,{style,models:[]});groups.get(style.key).models.push(model)}
    const choices=[];for(const {style,models:members}of groups.values()){const fieldset=node('fieldset',undefined,'mp-choice-group'),legend=node('legend',style.label);fieldset.append(legend);
-    for(const model of members){const label=node('label',undefined,'mp-choice');label.style.setProperty('--mp-brand',style.color);label.title=model.label;const checkbox=node('input');checkbox.type='checkbox';checkbox.value=model.id;checkbox.setAttribute('aria-label',model.label);checkbox.addEventListener('change',()=>{const next=new Set(selected);if(checkbox.checked)next.add(model.id);else next.delete(model.id);setSelection(next)});checkboxes.set(model.id,checkbox);label.append(checkbox);appendLogo(label,model);label.append(node('span',model.label,'mp-choice-name'));fieldset.append(label)}choices.push(fieldset);
+    for(const model of members){const label=node('label',undefined,'mp-choice');label.style.setProperty('--mp-brand',style.color);label.title=model.label;const checkbox=node('input');checkbox.type='checkbox';checkbox.value=model.id;checkbox.setAttribute('aria-label',model.label);checkbox.addEventListener('change',()=>{const next=new Set(selected);if(checkbox.checked)next.add(model.id);else next.delete(model.id);setSelection(next)});checkboxes.set(model.id,checkbox);label.append(checkbox);appendLogo(label,model);label.append(labeledModel('span',model,'mp-choice-name'));fieldset.append(label)}choices.push(fieldset);
    }modelChoices.replaceChildren(...choices);
   }
   function render(){

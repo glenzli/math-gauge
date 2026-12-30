@@ -55,19 +55,19 @@ A non-Lean base task gets one neutral revision when any of its three scores is c
 
 ## Current results
 
-[Gemini Helium (xhigh)](https://glenzli.com/benchmarks/math-gauge/models/gemini-4-helium-xhigh/?edition=1.4.1&lang=en) has completed testing and review, bringing edition 1.4.1 to **28 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
+[Kimi 3.2 Flash (max)](https://glenzli.com/benchmarks/math-gauge/models/kimi-3.2-flash-max/?edition=1.4.1&lang=en) has completed testing and review, bringing edition 1.4.1 to **29 settled configurations**. Results use AI review with some human spot checks. Retests use common rules for retries, continuations and the 15-minute submission window. [Full results](docs/results.md) · [Retest protocol](protocol/execution-policy-v1.4.1.md#english-summary) · [Review process](docs/review-process.md)
 
 ### Overall leaderboard
 
-All screenshots show the same 18 **recent models at their highest tested effort**. The main chart ranks them by SMC.
+All screenshots show the same 19 **recent models at their highest tested effort**. The main chart ranks them by SMC.
 
 [![Math Gauge 1.4.1 leaderboard, recent models at highest tested effort](docs/screenshots/leaderboard-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-view=recent&model-effort=highest&view-overall=chart#leaderboard)
 
 ### Mathematical profile
 
-The eleven-axis rank paths compare the same 18 configurations across the profile axes.
+The eleven-axis rank paths compare the same 19 configurations across the profile axes.
 
-[![Math Gauge 1.4.1 eleven-axis mathematical profile](docs/screenshots/mathematical-profile-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-view=recent&model-effort=highest&profile-project=overview&profile-view=paths&profile-models=sol-6.1-max%2Csol-6.2-max%2Cterra-6.1-max%2Castra-6.2-max%2Cclaude-opus-5.5-max%2Cclaude-sonnet-5.5-max%2Ckimi-3.1-pro-max%2Cdeepseek-v4.1-flash-1017%2Cgemini-4-hydrogen-xhigh%2Cluna-6-max%2Cclaude-hy4-high%2Cgemini-4-neon-xhigh%2Cglm-5.4-max%2Cminimax-m4-max%2Castra-6.3-max%2Cgemini-4-carbon-medium%2Cdeepseek-v4.1-flash-1214%2Cgemini-4-helium-xhigh#mathematical-profile)
+[![Math Gauge 1.4.1 eleven-axis mathematical profile](docs/screenshots/mathematical-profile-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-view=recent&model-effort=highest&profile-project=overview&profile-view=paths&profile-models=sol-6.1-max%2Csol-6.2-max%2Cterra-6.1-max%2Castra-6.2-max%2Cclaude-opus-5.5-max%2Cclaude-sonnet-5.5-max%2Ckimi-3.1-pro-max%2Cdeepseek-v4.1-flash-1017%2Cgemini-4-hydrogen-xhigh%2Cluna-6-max%2Cclaude-hy4-high%2Cgemini-4-neon-xhigh%2Cglm-5.4-max%2Cminimax-m4-max%2Castra-6.3-max%2Cgemini-4-carbon-medium%2Cdeepseek-v4.1-flash-1214%2Cgemini-4-helium-xhigh%2Ckimi-3.2-flash-max#mathematical-profile)
 
 ### Time versus score
 
@@ -77,7 +77,7 @@ The chart plots mean time across 22 fixed samples against overall SMC. The dashe
 
 ### Thunderous thinking
 
-The index combines time, total tokens and mathematical output. Verified cap events add weight to the recorded tokens of the affected attempt. The screenshot shows 18 recent configurations at their highest tested effort.
+The index combines time, total tokens and mathematical output. Verified cap events add weight to the recorded tokens of the affected attempt. The screenshot shows 19 recent configurations at their highest tested effort.
 
 [![Math Gauge 1.4.1 thinking index and output caps](docs/screenshots/reasoning-comparison-en.jpg)](https://glenzli.com/benchmarks/math-gauge/?edition=1.4.1&lang=en&model-view=recent&model-effort=highest#reasoning-comparison)
 

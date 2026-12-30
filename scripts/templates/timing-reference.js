@@ -75,7 +75,7 @@
   noSamples:['暂无计时齐全的任务组。','No task group has complete timing yet.']
  });
  if(retries)Object.assign(messages,{
-  other:['收卷计入所属作答。含重试时，定向样本最多加计一次前次有效作答。开放样本取采用作答和该次规则内收卷。','Collection is part of its attempt. The retry view adds at most one preceding effective attempt per directed sample. Open samples use their adopted attempt and its eligible collection.'],
+  other:['规则内收卷计入所属作答。含重试时加计账本纳入的前次有效作答。','Eligible collections are part of their attempts. The retry view adds preceding effective attempts retained in the ledger.'],
   retryKey:['虚线：重试增量','Dashed: retry increment'],
   retryMissing:['重试计时有缺口，显示已知耗时。','Retry clocks are incomplete. Shows recorded time.']
  });
@@ -134,6 +134,12 @@
  function render(){
   const params=new URLSearchParams(location.search);state.lang=params.get('lang')==='en'?'en':'zh';state.sort=validSort(params.get('sort-time'));
   root.querySelectorAll('[data-timing-t]').forEach(n=>n.textContent=t(n.dataset.timingT));
+  if(grouped&&retries){
+   const {total,directed,open}=data.sample_counts;
+   const sample=state.lang==='en'?`${total} fixed samples (${directed} directed, ${open} open), weighted equally`:
+    `${total} 个固定样本等权平均（定向 ${directed}，开放 ${open}）`;
+   root.querySelector('[data-timing-t="subtitle"]').textContent=sample+' · '+retries.basis();
+  }
   document.querySelectorAll('[data-timing-language]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.timingLanguage===state.lang)));
   if(document.body.classList.contains('timing-page')){document.documentElement.lang=state.lang==='en'?'en':'zh-CN';document.title=t('title')+' · Math Gauge'}
   el('timing-sort').setAttribute('aria-label',t('title')+' · '+t('sort'));

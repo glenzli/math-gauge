@@ -11,6 +11,7 @@ from math_gauge.scoring import (score_first_submission, score_retested_local_pro
                                 score_reweighted_supporting_research)
 from scripts.results_editions import LOADER_SCRIPT, chart_scenes, edition_loader_source, relative
 from scripts.results_eligibility import mark_withdrawals, withdrawn_models
+from scripts.results_harness import display_harness_labels
 from scripts.results_presentation import display_model_name_html, display_model_names
 from scripts.results_publication import DisplayAssets, atomic_write, digest
 from scripts.results_privacy import display_data, display_html
@@ -317,7 +318,7 @@ def edition_page_files(page, envelope, document, *, controllers=None):
         envelope = deepcopy(envelope)
         envelope['data']['ui_base_edition'] = EDITION
 
-    body = literal(display_data(envelope))
+    body = literal(display_data(display_harness_labels(envelope)))
     key = digest(body)
     asset = 'assets/data/' + key + '.js'
     files = {

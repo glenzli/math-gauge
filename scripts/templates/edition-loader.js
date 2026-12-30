@@ -185,6 +185,7 @@
   }
   updateLabels(data);updateLabels(supplemental);
   const tables=[data.models,supplemental['cost-reference-data']?.models,supplemental['timing-reference-data']?.models];
+  if(selected==='1.4.1')tables.push(data.model_detail?.routes);
   for(const rows of tables){
    if(!Array.isArray(rows))continue;
    for(const row of rows){
@@ -196,6 +197,7 @@
   if(model&&data.model_detail){
    data.model_detail.label=model.full_label;
    data.model_detail.snapshot=model.snapshot;
+   if(selected==='1.4.1')Object.assign(data.model_detail,model);
   }
  }
  function install(envelope){

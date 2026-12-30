@@ -10,8 +10,10 @@
  const variant=(id,include)=>report.models[id]?.[include?'with_retries':'adopted'];
  const english=()=>new URLSearchParams(location.search).get('lang')==='en';
  const label=(zh,en)=>english()?en:zh;
+ const basis=()=>enabled()?label('含重试','Including retries'):label('采用作答','Adopted attempts');
  const receiptNote=report.edition==='1.4.1'?{id:'cost-minor-receipt-gaps',marker:'*',
-  labels:{'claude-hy4-high':'Hy4','claude-sonnet-5.5-max':'Sonnet','glm-5.4-max':'GLM','minimax-m4-max':'MiniMax'}}:null;
+  labels:{'claude-hy4-high':'Hy4','claude-sonnet-5.5-max':'Sonnet','deepseek-v4.1-flash-1214':'DeepSeek 1214',
+   'glm-5.4-max':'GLM','minimax-m4-max':'MiniMax'}}:null;
  const recorded=id=>receiptNote&&Object.hasOwn(receiptNote.labels,id);
 
  function timePatch(row,key,view){
@@ -122,5 +124,5 @@
  .retry-resource-tail{position:absolute;inset-block:0;box-sizing:border-box;border:1px dashed var(--timing-brand,var(--model-color,var(--ink,#42536e)));border-left:0;pointer-events:none}
  `;
  document.head.append(style);
- window.MGRetryResources={enabled,event,cost,usage,timing,components,mount,extend,describe,receiptNote};
+ window.MGRetryResources={enabled,basis,event,cost,usage,timing,components,mount,extend,describe,receiptNote};
 })();

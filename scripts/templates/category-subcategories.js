@@ -38,7 +38,9 @@
     for(const column of view.columns){const cell=node('th',column.title+' / '+column.weight);cell.scope='col';header.append(cell)}
     const body=table.createTBody();
     for(const row of view.rows){
-     const line=body.insertRow(),label=node('th'),link=node('a',row.model.label,'model-name');label.scope='row';
+     const line=body.insertRow(),label=node('th');label.scope='row';
+     const link=node('a',win.MG.compactModelLabel?.(row.model)??row.model.label,'model-name');
+     win.MG.appendModelSnapshot?.(link,row.model);
      const target=new URL(href('models/'+row.model.id+'/index.html'));target.searchParams.set('score',score);link.href=target.href;
      label.append(link);win.MG.appendDeliveryBadge?.(label,row.model.id);line.append(label);
      row.cells.forEach((metric,index)=>{

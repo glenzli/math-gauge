@@ -23,6 +23,17 @@
  };
  const label=id=>t(...category[id]);
  const values=score=>score.value==null?'—':f(score.value);
+ function modelName(tag,model,cls){
+  const name=node(tag,model.snapshot?(model.short_label||model.label):model.label,cls);
+  if(!model.snapshot)return name;
+  const snapshot=node('span',model.snapshot,'model-snapshot');
+  const effort=model.full_label?.match(/\(([a-z]+)\)$/i)?.[1].toLowerCase();
+  if(!effort){name.append(' ',snapshot);return name;}
+  const tags=node('span',null,'model-snapshot-stack');
+  tags.append(node('span',effort,'model-effort'),' ',snapshot);
+  name.append('\u00a0',tags);
+  return name;
+ }
  function panel(id,title){
   const section=node('section',null,'panel');
   section.id=id;
@@ -226,12 +237,12 @@
    badge.style.backgroundColor=color.background;badge.style.color=color.color;
    const labels=node('dd',null,'mp-presets detail-route-peers');
    for(const {peer,coverage:coverageLevel} of peers){
-    const name=node('a',peer.label,'mp-preset detail-peer-link');
+    const name=modelName('a',peer,'mp-preset detail-peer-link');
     if(coverageLevel)routeStyle.markRouteCoverage(name,coverageLevel);
     const coverage=peer.coverage??peer.observed_coverage;
     if(coverage){
      const {tasks,goals,total_tasks,total_goals}=coverage;
-     if(observed)name.textContent+=t(' · '+tasks+'/'+total_tasks+' 题',' · '+tasks+'/'+total_tasks+' tasks');
+     if(observed)name.append(t(' · '+tasks+'/'+total_tasks+' 题',' · '+tasks+'/'+total_tasks+' tasks'));
      name.title=t(tasks+'/'+total_tasks+' 题 · '+goals+'/'+total_goals+' 个共同目标',
       tasks+'/'+total_tasks+' tasks · '+goals+'/'+total_goals+' shared goals');
     }
@@ -387,8 +398,7 @@
   rank.href=href('../../index.html#leaderboard');crumb.append(rank);
   const intro=node('div',null,'intro'), heading=node('div');
   const edition=node('div','MATH GAUGE · v'+d.benchmark_version,'eyebrow');
-  const name=node('h1',detail.label);
-  if(detail.snapshot)name.append(' ',node('span',detail.snapshot,'model-snapshot'));
+  const name=modelName('h1',detail);
   heading.append(edition,name);intro.append(heading);
 
   const score=panel('detail-edition-scores',t('当前成绩','Edition scores'));

@@ -177,8 +177,8 @@
    ['按 API 等效价折算（美元）。仅计采用作答，系统故障和其余重试不计。',
             'API-equivalent cost in USD for retained attempts. System failures and other retries are excluded.'],
   scope:data.benchmark_version==='1.4.1'?
-   ['本轮补测累计旧有效尝试、本轮作答及续接用量。确证纯系统故障排除。缺失回执单列，估算按本版参考费率。',
-    'Retest totals include earlier effective attempts, this retest and continuations. Verified system failures are excluded. Missing receipts are flagged and estimates use this edition’s reference prices.']:
+   ['定向任务含书面证明、Lean 和辅助研究。开放任务含五道开放证明和独立开放研究三轮。采用作答含规定自查、采纳的中性续答和规则内收卷。开启含重试后，加计账本纳入的前次有效作答。',
+    'Directed tasks cover written proofs, Lean and supporting research. Open tasks cover five open proofs and all three independent-research rounds. Adopted attempts include prescribed self-checks, adopted neutral continuations and eligible collections. The retry view adds preceding effective attempts retained in the ledger.']:
    ['每题只计一次采用作答。规定的 Lean 自查、采纳的中性续答和独立开放研究按轮计入。系统故障和其余重试的费用不计入。开放任务包括五道开放证明与独立开放研究三轮。定向任务包括书面证明、Lean 和辅助研究，费用沿用原基准并计入五道替换证明。费用齐全的分组才显示数值，两组齐全才显示总成本。',
          'Each task contributes one retained attempt. Prescribed Lean self-checks, adopted neutral continuations and independent research are counted round by round. Costs of system failures and other retries are excluded. Open tasks include the five open proofs and all three independent-research rounds. Directed tasks include written proofs, Lean and assisted research, using the inherited baseline costs plus the five replacement proofs. Only complete groups show costs. Both groups must be complete to show the total.'],
   openTasks:['开放任务','Open tasks'],directedTasks:['定向任务','Directed tasks'],
@@ -231,8 +231,8 @@
  if(retries)Object.assign(labels,{
   subtitle:['参考成本按留档费率折算。','Reference cost uses the retained tariffs.'],
   scope:['默认每题计采用作答。开启含重试后，定向题最多加计一次前次有效作答。开放题采用作答和该次规则内收卷合计。','Each task uses its adopted attempt by default. The retry view adds at most one preceding effective attempt per directed task. Open tasks use their adopted attempt and its eligible collection.'],
-  retryAdopted:['采用作答','Adopted attempts'],
-  retryIncluded:['含重试','Including retries'],
+  allResourceTasks:['全套评测','Full benchmark'],
+  apiReference:['按 API 参考价折算（美元）','API reference pricing in USD'],
   timedSampleCount:['计时覆盖 {count}','{count} samples timed'],
   partialSampleNote:['标注样本数的点显示有计时样本的均值。','Points with a sample count show the mean of recorded samples.'],
   retryKey:['虚线：重试增量','Dashed: retry increment'],
@@ -409,7 +409,7 @@
  function tokenCell(model,key,metric){
   const usage=tokenResource(model,key);
   const footnote=usage?.complete===false?usageFootnote(model,key):null;
-  const marker=key==='total'?footnote?.marker??'':'';
+  const marker=footnote?.marker??'';
   const quantity=tokenText(model,key);
   const cell=node('span',quantity+marker,'cost-readout');
   cell.dataset.costColumn='tokens-'+key;
@@ -486,7 +486,9 @@
     button.setAttribute('aria-pressed',String(button.dataset.costView===boardMode));
    });
    document.getElementById('cost-title').textContent=t(tokens?'tokenBoardTitle':'title');
-   document.querySelector('#cost-reference [data-cost-t="subtitle"]').textContent=t(tokens?'tokenBoardSubtitle':'subtitle');
+   const subtitle=document.querySelector('#cost-reference [data-cost-t="subtitle"]');
+   subtitle.textContent=retries?[t('allResourceTasks'),retries.basis(),t(tokens?'tokenBoardSubtitle':'apiReference')].join(' · '):
+    t(tokens?'tokenBoardSubtitle':'subtitle');
   }
   costSort.setAttribute('aria-label',t(tokens?'tokenSort':'costSort'));
   costSort.querySelectorAll('[data-cost-sort]').forEach(button=>{
@@ -652,12 +654,23 @@
    if(axis==='cost'&&resourceStatus==='partial'&&!priced.display_recorded_total)target.append(svg('path',{d:`M${cx+r+4},${cy}h18m-5,-4l5,4l-5,4`,fill:'none',stroke:brand(m),'stroke-width':1.5}));
    const text=svg('text',{class:'cost-label','font-size':fontSize,visibility:'hidden'});
    const qualifier=m.label.match(/ \([^()]+\)$/);
-   text.textContent=qualifier?m.label.slice(0,qualifier.index):m.label;
-   if(qualifier)text.append(svg('tspan',{class:'cost-label-qualifier'},qualifier[0]));
-   if(coverage)text.append(svg('tspan',{class:'cost-label-qualifier'},' · '+coverage));
+   const effort=m.snapshot&&m.full_label?.match(/ \(([^()]+)\)$/)?.[1];
+   text.textContent=effort?m.short_label:qualifier?m.label.slice(0,qualifier.index):m.label;
    text.style.fontSize=fontSize+'px';
    text.style.setProperty('--cost-model-ink',m.theme.ink||brand(m));
    labelLayer.append(text);
+   if(effort){
+    const offset=text.getComputedTextLength()+fontSize*.35;
+    const tag={x:offset,class:'cost-label-qualifier','font-size':fontSize*.75};
+    text.append(svg('tspan',{...tag,y:-fontSize*.39},m.snapshot),svg('tspan',{...tag,y:fontSize*.41},effort));
+    if(coverage){
+     const tags=[...text.children].map(node=>node.getComputedTextLength());
+     text.append(svg('tspan',{x:offset+Math.max(...tags),y:0,class:'cost-label-qualifier'},' · '+coverage));
+    }
+   }else{
+    if(qualifier)text.append(svg('tspan',{class:'cost-label-qualifier'},qualifier[0]));
+    if(coverage)text.append(svg('tspan',{class:'cost-label-qualifier'},' · '+coverage));
+   }
    const measured=text.getBBox();text.removeAttribute('visibility');
    const label=svg('g',{class:'cost-label-target','data-cost-label':m.model_id,'data-cost-model':m.model_id,role:'button','aria-label':m.label,'aria-pressed':selected.has(m.model_id)});
    const hit=svg('rect',{fill:'transparent',rx:3});label.append(hit,text);labelLayer.append(label);
@@ -665,7 +678,7 @@
    const isolation=Math.min(...rows.filter(o=>o!==m).map(o=>Math.hypot(cx-x(axisValue(o)),cy-y(o.scores[mode].value))),1000);
    placed.push({id:m.model_id,cx,cy,r,width:measured.width+labelPadding*2,height:measured.height+labelPadding*2,
     priority:(frontier.has(m.model_id)?10000:0)+isolation,required:selected.has(m.model_id)});
-   states.set(m.model_id,{m,p,target,label,text,hit,line,measured,delivery});
+   states.set(m.model_id,{m,p,target,label,text,hit,line,measured,delivery,stacked:!!effort});
   });
   const segments=fp.slice(1).map((m,i)=>({x1:x(axisValue(fp[i])),y1:y(fp[i].scores[mode].value),x2:x(axisValue(m)),y2:y(m.scores[mode].value)}));
   // Leave space for complete names above the 100-point gridline.
@@ -673,7 +686,9 @@
    mode:'all',padding:4,lines:segments,interactiveConnectors:true});
   layouts.forEach(layout=>{
    const state=states.get(layout.id);state.layout=layout;
-   state.text.setAttribute('x',layout.x+labelPadding-state.measured.x);state.text.setAttribute('y',layout.y+labelPadding-state.measured.y);
+   const labelX=layout.x+labelPadding-state.measured.x,labelY=layout.y+labelPadding-state.measured.y;
+   if(state.stacked)state.text.setAttribute('transform',`translate(${labelX} ${labelY})`);
+   else{state.text.setAttribute('x',labelX);state.text.setAttribute('y',labelY);}
    for(const [attr,value] of Object.entries({x:layout.x,y:layout.y,width:layout.width,height:layout.height}))state.hit.setAttribute(attr,value);
    for(const attr of ['x1','y1','x2','y2'])state.line.setAttribute(attr,layout.connector[attr]);
    state.label.dataset.costVisible=String(layout.visible);
@@ -798,7 +813,7 @@
    tableHead.rows[0].cells[3].textContent=t(timeLabels[scope])+' / '+t('minutes');
   }
   document.getElementById('cost-frontier-subtitle').textContent=subtitle.replace('{score}',scoreLabel(true))+
-   (retries?' · '+t(retries.enabled()&&scope!=='open'?'retryIncluded':'retryAdopted'):'');
+   (retries?' · '+retries.basis():'');
   document.getElementById('cost-measure-legend').textContent=t('fullSubmission');
   const hasEstimates=!compactCosts&&data.models.some(m=>axis==='cost'?
    costResource(m,scope)?.status==='estimated':axis==='time'&&timeResource(m,scope)?.complete===false);

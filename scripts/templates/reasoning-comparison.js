@@ -44,7 +44,7 @@
   index: ['雷霆值', 'Thinking index'],
   champion: ['雷神', 'Thunder God'],
   mean: ['平均耗时（分）', 'Mean time (min)'],
-  totalTokens: ['总 token', 'Total tokens'],
+  totalTokens: ['计入 token', 'Tokens counted'],
   credit: ['加权产出', 'Weighted output'],
   capTally: ['触顶计数', 'Output-cap counts'],
   capBreakdown: ['触顶／多次／停答', 'Caps / repeats / stops'],
@@ -71,6 +71,8 @@
   deliveryGap: ['未交卷', 'Missing submissions'],
   sample: [sampleNote[0] + collectionNote[0] + 'Token 按已记录的输入（含缓存）与输出计算。',
    [sampleNote[1], collectionNote[1], 'Tokens count recorded input, including cache, and output.'].filter(Boolean).join(' ')],
+  retryScope: ['用量计全部定向题（最多末两次有效作答）和一道共同开放证明。',
+   'Token use covers all directed tasks (up to the last two effective attempts each) and one shared open proof.'],
   outputCapsFoot: [`计时样本内，触顶加计该次作答已记录 token 的 ${100 * capWeight}%，续接后完成也计。`,
    `A native cap in a timing sample adds ${100 * capWeight}% of the attempt's recorded tokens, including attempts that later complete.`],
   capCoverage: ['已核验 {verified}/{total} 项','Verified {verified}/{total} samples'],
@@ -79,7 +81,7 @@
    `Repeated caps in one attempt add ${100 * capRepeatWeight} percentage points.`],
   capStopsFoot: [`触顶后收卷或停答再加 ${100 * capStopWeight} 个百分点。`,
    `Collection or termination triggered by a cap adds ${100 * capStopWeight} percentage points.`],
-  capCountsFoot: ['触顶计数按题，悬停可查核验覆盖。— 表示暂无核验记录。', 'Cap counts are per task. Hover for verification coverage. A dash indicates no verified record.'],
+  capCountsFoot: ['触顶计数按题，只计已核实的事件。* 表示回执覆盖不足，悬停可查看各项覆盖。', 'Counts include only verified events, once per task. An asterisk marks incomplete coverage. Hover to see the coverage for each count.'],
   repeatedCapsFoot: ['同次作答多次触顶并转入收卷，每题计一次。',
    'Collection after repeated caps counts each affected task once.'],
   capFoot: ['仅列有回执支持的实际触顶事件。', 'Only output caps confirmed by a retained receipt appear here.'],
@@ -135,8 +137,11 @@
  .reasoning-scroll{--table-edge-gutter:max(var(--panel-gutter),22px);max-width:100%;overflow:auto}
  .reasoning-board table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
  .reasoning-board :is(th,td){padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle;text-align:right}
- .reasoning-board thead th{font-size:11px;color:var(--muted);white-space:normal}
- .reasoning-board th[data-reasoning-column="index"]{width:100%;min-width:180px}
+ .reasoning-board thead th{font-size:11px;color:var(--muted)}
+ .reasoning-board th[data-reasoning-column="index"]{width:100%;min-width:150px}
+ .reasoning-results :is(th,td):nth-child(n+3){padding-inline:12px}
+ #reasoning-comparison .reasoning-results :is(th,td):last-child{padding-inline-end:max(28px,var(--table-edge-gutter))}
+ .reasoning-cap-note{margin-inline-start:3px;line-height:0;color:var(--muted)}
  .reasoning-board :is(th,td):first-child{text-align:left;white-space:nowrap;padding-left:3px}
  .reasoning-board tbody tr:hover{background:var(--accent-soft)}
  .reasoning-model{display:inline-flex;align-items:center;gap:7px}
@@ -176,7 +181,7 @@
  panel.prepend(style);
 
  function table(headers, rows, highlightLeader = false) {
-  const table = make('table');
+  const table = make('table', null, highlightLeader ? 'reasoning-results' : null);
   const head = table.createTHead().insertRow();
   for (const key of headers) {
    const th = make('th', tr(key));
@@ -204,7 +209,8 @@
    logo.alt = '';
    label.append(logo);
   }
-  const modelName = make('span', model.label, 'reasoning-name');
+  const modelName = make('span', board.compactModelLabel?.(model) ?? model.label, 'reasoning-name');
+  board.appendModelSnapshot?.(modelName, model);
   if (champion) {
    const hammer = make('span', null, 'thunder-hammer');
    hammer.setAttribute('aria-hidden', 'true');
@@ -241,7 +247,7 @@
    const record = legacyRepeats[modelId];
    entries.push(['repeatedCaps', record?.affected, record?.verified, timingItems]);
   }
-  const values = entries.map(([, amount, verified]) => fmt(verified ? amount : null));
+  const values = entries.map(([, amount]) => fmt(amount ?? 0));
   const details = entries.map(([label, , verified, total], i) => {
    const coverage = verified
     ? tr('capCoverage').replace('{verified}', fmt(verified)).replace('{total}', fmt(total))
@@ -249,6 +255,11 @@
    return `${tr(label)} ${values[i]} · ${coverage}`;
   });
   const cell = make('span', values.join(' / '));
+  if (entries.some(([, , verified, total]) => (verified ?? 0) < total)) {
+   const mark = make('sup', '*', 'reasoning-cap-note');
+   mark.setAttribute('aria-hidden', 'true');
+   cell.append(mark);
+  }
   cell.title = details.join('\n');
   cell.setAttribute('aria-label', details.join(' · '));
   return cell;
@@ -268,6 +279,7 @@
   coverage.textContent = en
    ? `${ranked.length}/${count} configurations · ${timingItems} timing samples`
    : `${ranked.length}/${count} 个配置 · ${timingItems} 个计时样本`;
+  if (data.collection_basis === 'directed-retries-and-adopted-open') coverage.textContent += ' · '+tr('retryScope');
   hint.textContent = tr('hint');
   methodSummary.textContent = tr('method');
   const capRules = [

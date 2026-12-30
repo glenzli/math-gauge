@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 from scripts import project_retest_edition as edition
 from scripts.cost_reference import _dot_cost_scores, _frontiers, scoped_cost_scores
 from scripts.results_eligibility import mark_withdrawals
+from scripts.results_harness import display_harness_labels
 from scripts.results_publication import DisplayAssets, digest
 from scripts.results_rankings import overall_places
 from scripts.results_reasoning_comparison import update_reasoning_output_scores
@@ -40,7 +41,7 @@ RECORDED_COST_MODELS = frozenset({
 
 
 def json_asset(value):
-    return edition.literal(value) + '\n'
+    return edition.literal(display_harness_labels(value)) + '\n'
 
 
 def refresh_cost_scores(cost, models):

@@ -8,6 +8,7 @@ _DIGITS = str.maketrans('⁰¹²³⁴⁵⁶⁷⁸⁹', '0123456789')
 _WRAPPED_CLI = r'\b[a-z](?:claude|codex)\b'
 WRAPPED_CLI = re.compile(_WRAPPED_CLI, re.I)
 _WRAPPER_SUFFIX = re.compile(r'\s*·\s*' + _WRAPPED_CLI + r'(?:\s+v?\d[\w.-]*)?', re.I)
+_CLAUDE_CODE_CLI = re.compile(r'^Claude Code CLI(?=[⁰¹²³⁴⁵⁶⁷⁸⁹†]*$)')
 _DSH_NOTE = ('使用DeepSeek Harness（DSH）时，多道题因推理过程过长、'
              '耗尽最大输出预算而未能交卷，因此改用Codex CLI执行。')
 
@@ -21,8 +22,8 @@ def scoped_harness_notes(models):
         harness = model.get('harness', {})
         name = harness.get('name', '')
         native = model.get('record_kind') == 'native_harness' or name == 'Dot native harness'
-        names[model['id']] = ('Unknown' if native else
-            re.sub(r'[⁰¹²³⁴⁵⁶⁷⁸⁹†]+$', '', model.get('harness_display_name') or name))
+        label = re.sub(r'[⁰¹²³⁴⁵⁶⁷⁸⁹†]+$', '', model.get('harness_display_name') or name)
+        names[model['id']] = 'Unknown' if native else _CLAUDE_CODE_CLI.sub('Claude Code', label)
         if native:
             text, english, priority = 'Dot原生独立运行方式', 'Dot’s independent native harness', 0
         elif name.startswith('AGY CLI') or not harness.get('note_text'):
@@ -67,7 +68,11 @@ def display_harness_labels(value):
             elif key == 'wrapper_versions' and isinstance(item, dict):
                 result[key] = {name: version for name, version in item.items()
                                if not WRAPPED_CLI.fullmatch(name)}
+            elif key in {'harness', 'harness_display_name'} and isinstance(item, str):
+                result[key] = _CLAUDE_CODE_CLI.sub('Claude Code', item)
             else:
                 result[key] = display_harness_labels(item)
+                if key == 'harness' and isinstance(item, dict) and isinstance(item.get('name'), str):
+                    result[key]['name'] = _CLAUDE_CODE_CLI.sub('Claude Code', item['name'])
         return result
     return value

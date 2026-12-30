@@ -356,7 +356,9 @@
     const delta=section('revision-score-change',currentGuide?text('中性续答结果','Neutral continuation results'):retainedV7?text('中性续答来源对照','Neutral continuation source comparison'):isIndependent?text('1.2基底续答增量','Continuation gains · 1.2 baseline'):text('续答增量','Continuation gains'),true),content=node('div',null,'revision-gains-body');
     table(content,[text('模型','Model'),text('续答题数','Continued tasks'),text('满分率','Full-score rate'),'ΔSMC','ΔRMC','ΔMC'],[...d.models].sort(compareContinuation).map(model=>{
      const completion=completionFor(model),full=completion?.selected>0&&completion.full_rate?.exact===1&&completion.full_count?.exact===completion.selected;
-     return [node('span',model.label),completion?String(completion.selected):'—',node('span',fullRate(completion),full?'revision-full-rate':''),...['strict','partial','capability'].map(mode=>signed(model.neutral_revision_delta?.[mode]))];
+     const name=node('span',MG.compactModelLabel?.(model)??model.label);
+     MG.appendModelSnapshot?.(name,model);
+     return [name,completion?String(completion.selected):'—',node('span',fullRate(completion),full?'revision-full-rate':''),...['strict','partial','capability'].map(mode=>signed(model.neutral_revision_delta?.[mode]))];
     }));
     content.append(node('p',retestEdition?text(
      '1.4.1 新测配置的增量按本版权重计算，继承的续答档案保留原评分权重。满分率以续答自身三项未舍入分数为准，分母包含全部入选续答。各模型的入选题集合由自己的首答失分决定。',

@@ -386,7 +386,7 @@ def resource_projection(home, first_usage, neutral_usage, slots, scores, deliver
         same_mix_usd_per_million=mix_price,
         tariffs=[dict(label='MiniMax M4 · Standard', link=PRICES, rates=PAYMENT_RATES)])
 
-    update_row(time_panel['models'], 'id', dict(id=MODEL_ID, label=LABEL, logo=LOGO, theme=THEME, harness='Claude Code CLI',
+    update_row(time_panel['models'], 'id', dict(id=MODEL_ID, label=LABEL, logo=LOGO, theme=THEME, harness='Claude Code',
         presentation_eligibility=dict(ranked=True, status='listed'),
         rows=[dict(case_id='MG-C003', seconds=c003, delivery_status='delivered', strict_pass=False)],
         summaries={scope: point['timing'] for scope, point in chosen.items()}))
@@ -454,7 +454,7 @@ def deliverables(site, source):
         report['submission_summary'] = deepcopy(delivery)
     model = dict(id=MODEL_ID, label=LABEL, short_label='MiniMax M4', theme=THEME, logo=LOGO, fully_evaluated=True,
         combined=first_attempts['partial'], retry=dict(combined=reports['partial']),
-        harness={'name': 'Claude Code CLI'}, harness_display_name='Claude Code CLI',
+        harness={'name': 'Claude Code'}, harness_display_name='Claude Code',
         ranking_complete_modes=list(edition.MODES), answer_delivery=delivery,
         presentation_eligibility=dict(ranked=True, status='listed'),
         neutral_revision_completion=completed, neutral_revision_delta=revision_delta,
@@ -484,7 +484,7 @@ def deliverables(site, source):
         tasks = len({row['case_id'] for row in rows})
         breakdown[visibility] = dict(normal=counts['normal-final'], collected=counts['collected-final'],
             nonnormal=len(rows)-counts['normal-final'], planned=len(rows), unknown=0, reviewed=tasks, tasks=tasks)
-    detail = dict(label=LABEL, harness='Claude Code CLI', harness_setup=dict(inherited=False, policies={}, version=None),
+    detail = dict(label=LABEL, harness='Claude Code', harness_setup=dict(inherited=False, policies={}, version=None),
         routes=[], before_neutral=before_neutral,
         categories=[dict(id=g['id'], weight=g['weight'], scores={mode:
             edition._detail_metric(report['contributions'][g['id']]) for mode,report in reports.items()})

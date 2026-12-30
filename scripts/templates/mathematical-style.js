@@ -42,6 +42,13 @@
  };
  const plotStates=new WeakMap();
 
+ function modelName(node,tag,model,className){
+  const board=globalThis.MG;
+  const name=node(tag,board?.compactModelLabel?.(model)??model.label,className);
+  board?.appendModelSnapshot?.(name,model);
+  return name;
+ }
+
  function prepareDetails(data,labels){
   const value=data.local_mathematical_style_details;
   if(value?.schema!=='math-gauge.mathematical-style-details/v1'||!/^1\.4\.[01]$/.test(value.edition)||
@@ -379,7 +386,7 @@
     const style=doc.defaultView?.MGMathematicalProfile?.styleFor(model)||{color:model.theme?.color||'#66758d'};
     const group=svg('g',{class:'mp-series','data-style-model':model.id});
     const kind=geometry(group,position(x,px),position(y,py),style);
-    const identity=node('span');identity.append(node('span',model.label,'mp-legend-name'));
+    const identity=node('span');identity.append(modelName(node,'span',model,'mp-legend-name'));
     const descriptions=readings.map(({coverage,distance},index)=>{
      const count=coverage?t([
       coverage.reviewed+'/'+coverage.planned+' 题 · '+coverage.compared+'/'+coverage.goals+' 目标',
@@ -592,7 +599,7 @@
    if(group?.boundary==='generation')cell.style[side]='1px solid var(--line,#d7e1f0)';
   }
   for(const model of matrix.models){
-   const cell=node('th'),label=node('span',model.label);
+   const cell=node('th'),label=modelName(node,'span',model);
    cell.scope='col';
    Object.assign(cell.style,{width:columnWidth+'px',textAlign:'center',verticalAlign:'bottom',padding:'6px 1px'});
    divide(cell,'borderInlineStart',groups?.get(model.id));
@@ -633,7 +640,7 @@
 
   let body;
   for(const left of matrix.models){
-   const row=node('tr'),name=node('th',left.label);
+   const row=node('tr'),name=modelName(node,'th',left);
    const rowGroup=groups?.get(left.id);
    if(!body||rowGroup?.providerRows){
     body=node('tbody');
@@ -779,7 +786,7 @@
     Object.assign(badge.style,{display:'grid',placeItems:'center',minHeight:'28px',borderRadius:'4px',
      font:'500 12px var(--mono, monospace)',...similarityTone(value)});
     for(const {peer,pair} of peers){
-     const button=node('button',peer.label,'mp-preset');
+     const button=modelName(node,'button',peer,'mp-preset');
      button.type='button';
      button.setAttribute('data-route-peer',peer.id);
      Object.assign(button.style,{maxWidth:'100%',whiteSpace:'normal',overflowWrap:'anywhere',textAlign:'left'});
@@ -1014,7 +1021,7 @@
   head.append(header);
   for(const model of models){
    const observed=actions.rows.get(model.id);
-   const row=node('tr'),name=node('th',model.label);name.scope='row';
+   const row=node('tr'),name=modelName(node,'th',model);name.scope='row';
    row.dataset.styleProofModel=model.id;
    row.append(name);
    if(observed)row.append(...levels.map(([level])=>node('td',observed.expression[level]+'/'+actions.planned)));
@@ -1050,7 +1057,7 @@
    for(const name of [headers.model,...columns]){const cell=node('th',t(name));cell.scope='col';header.append(cell)}
    head.append(header);
    for(const [model,...values] of rows){
-    const row=node('tr'),name=node('th',model.label);name.scope='row';row.append(name);
+    const row=node('tr'),name=modelName(node,'th',model);name.scope='row';row.append(name);
     for(const value of values)row.append(node('td',value));
     body.append(row);
    }
