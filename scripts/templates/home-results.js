@@ -636,6 +636,12 @@
   window.addEventListener('mg:edition-ready',()=>requestAnimationFrame(openLinkedSection),{once:true});
   updateLinks();
   navigation.hidden=false;
+  const masthead=navigation.closest('[data-section-masthead]');
+  if(masthead){
+   const measure=()=>document.body.style.setProperty('--masthead-offset',`${masthead.offsetHeight+12}px`);
+   measure();
+   if(typeof ResizeObserver==='function')new ResizeObserver(measure).observe(masthead);
+  }
  }
  categories.forEach((g,i)=>{
   const b=el('category-tab-'+g.id);b.onclick=()=>selectCategory(g.id);
