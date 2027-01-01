@@ -1,4 +1,40 @@
 /* Keep homepage panels and model rows aligned across chart and table views. */
+.section-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--section-nav-gap, 24px); }
+.section-navigation > a, .section-navigation summary {
+  display: inline-flex; align-items: center; gap: 6px; min-block-size: var(--section-nav-height, 58px);
+  color: var(--muted); cursor: pointer; list-style: none; white-space: nowrap;
+}
+.section-navigation summary::-webkit-details-marker { display: none; }
+.section-navigation summary::after {
+  content: ''; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1px 1px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.section-navigation [open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.section-navigation summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.section-navigation > a[aria-current], .section-navigation details:has(a[aria-current]) > summary {
+  color: var(--ink); box-shadow: inset 0 -2px var(--ink); font-weight: 600;
+}
+.section-navigation details { position: relative; }
+.section-navigation ul {
+  position: absolute; z-index: 51; inset-block-start: 100%; inset-inline-start: 0;
+  min-inline-size: max-content; margin: 0; padding: 5px; list-style: none;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 4px 16px #0002;
+}
+.section-navigation > details:last-child ul { inset-inline: auto 0; }
+.section-navigation li a { display: block; padding: 8px 12px; border-radius: 4px; color: var(--ink); }
+.section-navigation li a:is(:hover, :focus-visible, [aria-current]) { background: var(--accent-soft); text-decoration: none; }
+.topbar:has(.section-navigation:not([hidden])) { height: auto; }
+.topbar .nav:has(> .section-navigation:not([hidden])) { min-height: 60px; flex-wrap: wrap; row-gap: 0; }
+.section-navigation:not([hidden]) + .navlinks > a[href^="#"]:not([data-nav-method]) { display: none; }
+@media (max-width: 960px) {
+  .topbar .nav > .section-navigation { order: 1; flex-basis: 100%; }
+}
+@media (max-width: 760px) {
+  .section-navigation { position: relative; --section-nav-gap: 14px; --section-nav-height: 42px; }
+  .section-navigation details { position: static; }
+  .section-navigation > details:last-child ul { inset-inline: 0 auto; }
+}
 .category-subcategories { margin: 0 var(--panel-gutter) 18px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .category-subcategories > summary { display: flex; align-items: center; gap: 10px; padding: 14px 16px; cursor: pointer; list-style: none; font-size: 12px; font-weight: 600; }
 .category-subcategories > summary::-webkit-details-marker { display: none; }
